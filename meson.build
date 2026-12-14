@@ -205,7 +205,11 @@ conf.set_quoted('DBUS_OBJECT_PATH', dbus_object_path)
 conf.set_quoted('GETTEXT_PACKAGE', gettext_package)
 conf.set_quoted('PEREGRINE_GETTEXT_PACKAGE', peregrine_gettext_package)
 conf.set_quoted('LOCALEDIR', join_paths(prefix, localedir))
-conf.set_quoted('NAUTILUS_DATADIR', join_paths(prefix, datadir, 'nautilus'))
+# peregrine: beside Nautilus's own
+conf.set_quoted(
+  'NAUTILUS_DATADIR',
+  join_paths(prefix, datadir, user_directory_name),
+)
 conf.set_quoted('NAUTILUS_EXTENSIONDIR', join_paths(prefix, extensiondir))
 conf.set_quoted('PACKAGE_VERSION', meson.project_version())
 conf.set_quoted('PROFILE', profile)
