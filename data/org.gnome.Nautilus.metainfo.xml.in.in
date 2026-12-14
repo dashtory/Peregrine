@@ -27,6 +27,32 @@
       search, network locations, removable media, scripts and extensions.
     </p>
   </description>
+  <screenshots>
+    <screenshot type="default">
+      <image>https://raw.githubusercontent.com/dashtory/Peregrine/main/data/screenshots/list.png</image>
+      <caption>Folders open in place, in a compact list</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/dashtory/Peregrine/main/data/screenshots/grid.png</image>
+      <caption>Pictures in a grid with even columns</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/dashtory/Peregrine/main/data/screenshots/preview.png</image>
+      <caption>Preview a file with the space bar</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/dashtory/Peregrine/main/data/screenshots/batch-rename.png</image>
+      <caption>Rename many files at once and see every new name first</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/dashtory/Peregrine/main/data/screenshots/preferences.png</image>
+      <caption>Choose what the sidebar shows</caption>
+    </screenshot>
+    <screenshot environment="gnome:dark">
+      <image>https://raw.githubusercontent.com/dashtory/Peregrine/main/data/screenshots/dark.png</image>
+      <caption>The dark style</caption>
+    </screenshot>
+  </screenshots>
   <url type="bugtracker">https://github.com/dashtory/Peregrine/issues</url>
   <url type="homepage">https://github.com/dashtory/Peregrine</url>
   <url type="vcs-browser">https://github.com/dashtory/Peregrine</url>
