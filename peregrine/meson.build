@@ -97,3 +97,9 @@ peregrine_deps = [
 ]
 
 subdir('po')
+
+# Installed with every build, beside Nautilus's pages.
+install_man(
+  'data/peregrine.1',
+  'data/peregrine-autorun-software.1',
+)

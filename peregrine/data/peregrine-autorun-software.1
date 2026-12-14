@@ -1,0 +1,18 @@
+.TH PEREGRINE\-AUTORUN\-SOFTWARE 1 "December 2026" "Peregrine" "User Commands"
+.SH NAME
+peregrine\-autorun\-software \- run the software on a removable medium
+.SH SYNOPSIS
+.B peregrine\-autorun\-software
+.I mount\-uri
+.SH DESCRIPTION
+.B peregrine\-autorun\-software
+asks whether to start the program a medium carries in an autostart file
+(\fI.autorun\fR, \fIautorun\fR or \fIautorun.sh\fR at its root) and starts it
+if allowed. It handles the content type \fIx\-content/unix\-software\fR.
+.SH SEE ALSO
+.BR peregrine (1)
+.PP
+The Desktop Application Autostart Specification:
+https://specifications.freedesktop.org/autostart-spec/latest/
+.SH BUGS
+Report bugs at https://github.com/dashtory/Peregrine/issues

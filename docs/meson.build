@@ -1,4 +1,3 @@
-install_man('nautilus.1')
-install_man('nautilus-autorun-software.1')
+# peregrine: the manual pages are Peregrine's own (peregrine/meson.build)
 
 subdir('reference')

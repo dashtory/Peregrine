@@ -1,0 +1,36 @@
+.TH PEREGRINE 1 "December 2026" "Peregrine" "User Commands"
+.SH NAME
+peregrine \- manage files and folders
+.SH SYNOPSIS
+.B peregrine
+.RI [ options ] " " [ URI ...]
+.SH DESCRIPTION
+.B peregrine
+is a file manager. It opens the given locations, or the home folder when
+none is given, in a window; a running instance opens them instead of
+starting a second one.
+.SH OPTIONS
+.TP
+.B \-\-version
+Show the version of the program.
+.TP
+.BR \-w ", " \-\-new\-window
+Always open a new window for the given locations.
+.TP
+.BR \-q ", " \-\-quit
+Quit the running instance.
+.TP
+.BR \-s ", " \-\-select
+Open the folder that contains each given location and select it.
+.TP
+.BR \-h ", " \-\-help
+Show a summary of options.
+.PP
+The standard GTK and GApplication options are also accepted.
+.SH SEE ALSO
+.BR peregrine\-autorun\-software (1)
+.PP
+https://github.com/dashtory/Peregrine
+.SH BUGS
+Report bugs at https://github.com/dashtory/Peregrine/issues
+.\" Based on the manual page written by Takuo KITAME and Dafydd Harries.
