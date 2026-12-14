@@ -23,6 +23,7 @@
 
 #include "peregrine/peregrine-file-operations.h"
 #include "peregrine/peregrine-duplicate.h"
+#include "peregrine/peregrine-conflict.h"
 #include "nautilus-file-changes-queue.h"
 
 #include "nautilus-progress-info.h"
@@ -74,6 +75,9 @@ typedef struct
     gboolean merge_all;
     gboolean replace_all;
     gboolean delete_all;
+    /* peregrine: Peregrine's conflict dialog: Keep Both and Replace for all */
+    gboolean peregrine_keep_both_all;
+    gboolean peregrine_replace_folders_all;
 } CommonJob;
 
 typedef struct
@@ -4322,7 +4326,9 @@ handle_copy_move_conflict (CommonJob *job,
                            GFile     *src,
                            GFile     *dest,
                            GFile     *dest_dir,
-                           gboolean   dest_is_dir)
+                           gboolean   dest_is_dir,
+                           gboolean   is_move,
+                           gboolean   several)
 {
     FileConflictResponse *response;
     g_autofree gchar *basename = NULL;
@@ -4339,17 +4345,63 @@ handle_copy_move_conflict (CommonJob *job,
     suggested_file = nautilus_generate_unique_file_in_directory (dest_dir, basename, dest_is_dir);
     suggestion = g_file_get_basename (suggested_file);
 
-    response = copy_move_conflict_ask_user_action (job->parent_window,
-                                                   should_start_inactive,
-                                                   src,
-                                                   dest,
-                                                   dest_dir,
-                                                   suggestion);
+    /* peregrine: Peregrine's conflict dialog */
+    response = peregrine_conflict_ask (job->parent_window, should_start_inactive, src, dest,
+                                       is_move, several, job->cancellable);
 
     nautilus_progress_info_resume (job->progress);
     g_timer_continue (job->time);
 
     return response;
+}
+
+/* peregrine: Peregrine's conflict dialog. Keep Both puts the item in at
+ * "name 2.ext"; Replace on a folder removes it whole first. Returns
+ * whether to try again with the new @dest. */
+static gboolean
+peregrine_resolve_conflict (CommonJob  *job,
+                            gboolean    keep_both,
+                            GFile      *src,
+                            GFile     **dest,
+                            gboolean    is_move,
+                            int         total,
+                            gboolean    show_all)
+{
+    g_autoptr (GError) error = NULL;
+
+    if (keep_both)
+    {
+        GFile *target = peregrine_keep_both_target (*dest, is_dir (src, job->cancellable),
+                                                    job->cancellable);
+
+        g_object_unref (*dest);
+        *dest = target;
+        return TRUE;
+    }
+
+    if (peregrine_conflict_remove_destination (*dest, job->cancellable, &error))
+    {
+        nautilus_file_changes_queue_file_removed (*dest);
+        return TRUE;
+    }
+
+    if (!IS_IO_ERROR (error, CANCELLED) && !job->skip_all_error)
+    {
+        g_autofree gchar *basename = get_basename (src);
+        g_autoptr (GFile) dest_dir = g_file_get_parent (*dest);
+        g_autofree gchar *filename = get_truncated_parse_name (dest_dir);
+        g_autofree char *primary = g_strdup_printf (is_move ?
+                                                    _("Failed to Move “%s”") :
+                                                    _("Failed to Copy “%s”"),
+                                                    basename);
+        g_autofree char *secondary = g_strdup_printf (_("Could not remove the already existing file "
+                                                        "with the same name in %s."),
+                                                      filename);
+
+        show_skip_dialog (job, primary, secondary, error->message, total, show_all);
+    }
+
+    return FALSE;
 }
 
 static GFile *
@@ -4662,16 +4714,24 @@ copy_move_file (CopyMoveJob   *copy_job,
 
             is_merge = FALSE;
 
+            /* peregrine: Peregrine's conflict dialog */
+            if (job->peregrine_keep_both_all ||
+                (destination_is_directory && job->peregrine_replace_folders_all))
+            {
+                if (peregrine_resolve_conflict (job, job->peregrine_keep_both_all, src, &dest, copy_job->is_move,
+                                                source_info->num_files,
+                                                source_info->num_files > transfer_info->num_files))
+                {
+                    continue;
+                }
+                return FALSE;
+            }
+
             if (source_is_directory && destination_is_directory)
             {
                 is_merge = TRUE;
             }
-            else if (!source_is_directory && destination_is_directory)
-            {
-                /* Any sane backend will fail with G_IO_ERROR_IS_DIRECTORY. */
-                overwrite = TRUE;
-                continue;
-            }
+            /* peregrine: a file onto a folder is asked about too */
 
             if ((is_merge && job->merge_all) ||
                 (!is_merge && job->replace_all))
@@ -4685,7 +4745,8 @@ copy_move_file (CopyMoveJob   *copy_job,
                 return FALSE;
             }
 
-            response = handle_copy_move_conflict (job, src, dest, dest_dir, destination_is_directory);
+            response = handle_copy_move_conflict (job, src, dest, dest_dir, destination_is_directory,
+                                                  copy_job->is_move, source_info->num_files > 1); /* peregrine: conflict dialog */
 
             if (response->id == CONFLICT_RESPONSE_CANCEL)
             {
@@ -4711,6 +4772,7 @@ copy_move_file (CopyMoveJob   *copy_job,
                     else
                     {
                         job->replace_all = TRUE;
+                        job->peregrine_replace_folders_all = TRUE; /* peregrine: conflict dialog */
                     }
                 }
                 overwrite = TRUE;
@@ -4719,11 +4781,28 @@ copy_move_file (CopyMoveJob   *copy_job,
             }
             else if (response->id == CONFLICT_RESPONSE_RENAME)
             {
+                job->peregrine_keep_both_all = response->apply_to_all; /* peregrine: conflict dialog */
                 g_object_unref (dest);
                 dest = get_target_file_for_display_name (dest_dir,
                                                          response->new_name);
                 file_conflict_response_free (response);
                 continue;
+            }
+            else if (response->id == PEREGRINE_CONFLICT_RESPONSE_REPLACE_WHOLE) /* peregrine: conflict dialog */
+            {
+                if (response->apply_to_all)
+                {
+                    job->replace_all = TRUE;
+                    job->peregrine_replace_folders_all = TRUE;
+                }
+                file_conflict_response_free (response);
+                if (peregrine_resolve_conflict (job, FALSE, src, &dest, copy_job->is_move,
+                                                source_info->num_files,
+                                                source_info->num_files > transfer_info->num_files))
+                {
+                    continue;
+                }
+                return FALSE;
             }
             else
             {
@@ -5325,16 +5404,24 @@ move_file_prepare (CopyMoveJob  *move_job,
             destination_is_directory = is_dir (dest, job->cancellable);
 
             is_merge = FALSE;
+
+            /* peregrine: Peregrine's conflict dialog */
+            if (job->peregrine_keep_both_all ||
+                (destination_is_directory && job->peregrine_replace_folders_all))
+            {
+                if (peregrine_resolve_conflict (job, job->peregrine_keep_both_all, src, &dest, TRUE,
+                                                total, files_left > 1))
+                {
+                    continue;
+                }
+                return;
+            }
+
             if (source_is_directory && destination_is_directory)
             {
                 is_merge = TRUE;
             }
-            else if (!source_is_directory && destination_is_directory)
-            {
-                /* Any sane backend will fail with G_IO_ERROR_IS_DIRECTORY. */
-                overwrite = TRUE;
-                continue;
-            }
+            /* peregrine: a file onto a folder is asked about too */
 
             if ((is_merge && job->merge_all) ||
                 (!is_merge && job->replace_all))
@@ -5348,7 +5435,8 @@ move_file_prepare (CopyMoveJob  *move_job,
                 return;
             }
 
-            response = handle_copy_move_conflict (job, src, dest, dest_dir, destination_is_directory);
+            response = handle_copy_move_conflict (job, src, dest, dest_dir, destination_is_directory,
+                                                  TRUE, total > 1); /* peregrine: conflict dialog */
 
             if (response->id == CONFLICT_RESPONSE_CANCEL)
             {
@@ -5374,6 +5462,7 @@ move_file_prepare (CopyMoveJob  *move_job,
                     else
                     {
                         job->replace_all = TRUE;
+                        job->peregrine_replace_folders_all = TRUE; /* peregrine: conflict dialog */
                     }
                 }
                 overwrite = TRUE;
@@ -5382,11 +5471,26 @@ move_file_prepare (CopyMoveJob  *move_job,
             }
             else if (response->id == CONFLICT_RESPONSE_RENAME)
             {
+                job->peregrine_keep_both_all = response->apply_to_all; /* peregrine: conflict dialog */
                 g_object_unref (dest);
                 dest = get_target_file_for_display_name (dest_dir,
                                                          response->new_name);
                 file_conflict_response_free (response);
                 continue;
+            }
+            else if (response->id == PEREGRINE_CONFLICT_RESPONSE_REPLACE_WHOLE) /* peregrine: conflict dialog */
+            {
+                if (response->apply_to_all)
+                {
+                    job->replace_all = TRUE;
+                    job->peregrine_replace_folders_all = TRUE;
+                }
+                file_conflict_response_free (response);
+                if (peregrine_resolve_conflict (job, FALSE, src, &dest, TRUE, total, files_left > 1))
+                {
+                    continue;
+                }
+                return;
             }
             else
             {

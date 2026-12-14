@@ -7,6 +7,8 @@ peregrine_tests = {
   'test-peregrine-add-to-sidebar': 'display',
   'test-application-identity': 'displayless',
   'test-peregrine-computer-directory': 'displayless',
+  'test-peregrine-conflict': 'displayless',
+  'test-peregrine-conflict-dialog': 'display',
   'test-peregrine-copy-names': 'displayless',
   'test-peregrine-defaults': 'displayless',
   'test-peregrine-drop-hover': 'display',

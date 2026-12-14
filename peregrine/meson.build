@@ -18,6 +18,8 @@ peregrine_sources = files(
   'peregrine-add-to-sidebar.h',
   'peregrine-computer-directory.c',
   'peregrine-computer-directory.h',
+  'peregrine-conflict.c',
+  'peregrine-conflict.h',
   'peregrine-duplicate.c',
   'peregrine-duplicate.h',
   'peregrine-file-operations.c',
