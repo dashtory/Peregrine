@@ -11,5 +11,6 @@ peregrine/peregrine-inline-rename.c
 peregrine/peregrine-new-folder.c
 peregrine/peregrine-duplicate.c
 peregrine/peregrine-conflict.c
+peregrine/peregrine-compress.c
 peregrine/peregrine-volume-file.c
 peregrine/peregrine.c

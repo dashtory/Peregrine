@@ -715,7 +715,7 @@ get_activation_action (NautilusFile *file)
     ActivationAction action;
     char *activation_uri;
 
-    if (nautilus_file_is_archive (file) && nautilus_mime_file_defaults_to_nautilus (file))
+    if (nautilus_file_is_archive (file)) /* peregrine: archives always extract */
     {
         return ACTIVATION_ACTION_EXTRACT;
     }

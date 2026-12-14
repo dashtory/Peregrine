@@ -68,6 +68,7 @@
 #include "nautilus-view-model.h"
 #include "nautilus-window-slot.h"
 #include "peregrine/peregrine-add-to-sidebar.h"
+#include "peregrine/peregrine-compress.h"
 #include "peregrine/peregrine-duplicate.h"
 #include "peregrine/peregrine-inline-rename.h"
 #include "peregrine/peregrine-new-folder.h"
@@ -6136,6 +6137,47 @@ action_compress (GSimpleAction *action,
     nautilus_files_view_compress_dialog_new (view);
 }
 
+/* peregrine: Compress, straight to .zip beside the items */
+static void
+action_compress_zip (GSimpleAction *action,
+                     GVariant      *state,
+                     gpointer       user_data)
+{
+    NautilusFilesView *view = NAUTILUS_FILES_VIEW (user_data);
+    g_autolist (NautilusFile) selection = nautilus_files_view_get_selection_for_file_transfer (view);
+    g_autofree char *backing_uri = nautilus_files_view_get_backing_uri (view);
+    g_autoptr (GFile) output = peregrine_compress_target_for (selection, backing_uri);
+    g_autolist (GFile) source_files = NULL;
+    CompressData *data;
+
+    if (output == NULL)
+    {
+        return;
+    }
+
+    /* As create_archive_callback: the archive is selected once made. That
+     * one asks about the archive, which is never a folder in view, so a
+     * selection made by hand kept the archive from being selected. */
+    source_files = nautilus_location_list_from_file_list (selection);
+    g_autoptr (GFile) output_parent = g_file_get_parent (output);
+    if (location_in_view (view, output_parent))
+    {
+        view->selection_source = NAUTILUS_SELECTION_SOURCE_OP_START;
+    }
+
+    data = g_new (CompressData, 1);
+    data->view = view;
+    data->added_locations = g_hash_table_new_full (g_file_hash, (GEqualFunc) g_file_equal,
+                                                   g_object_unref, NULL);
+    g_object_add_weak_pointer (G_OBJECT (data->view), (gpointer *) &data->view);
+    g_signal_connect_data (view, "add-files", G_CALLBACK (track_newly_added_locations),
+                           data->added_locations, NULL, G_CONNECT_AFTER);
+
+    nautilus_file_operations_compress (source_files, output, AUTOAR_FORMAT_ZIP, AUTOAR_FILTER_NONE, NULL,
+                                       nautilus_files_view_get_containing_window (view), NULL,
+                                       compress_done, data);
+}
+
 static void
 send_email_done (GObject      *source_object,
                  GAsyncResult *res,
@@ -6791,6 +6833,7 @@ static const GActionEntry view_entries[] =
     { .name = "extract-here", .activate = action_extract_here },
     { .name = "extract-to", .activate = action_extract_to },
     { .name = "compress", .activate = action_compress },
+    { .name = "compress-zip", .activate = action_compress_zip }, /* peregrine: Compress, straight to .zip */
     { .name = "send-email", .activate = action_send_email },
     { .name = "console", .activate = action_open_console },
     { .name = "current-directory-console", .activate = action_current_dir_open_console },
@@ -7259,6 +7302,9 @@ nautilus_files_view_update_actions_state (NautilusFilesView *self)
     files_action_set_enabled (self, "compress",
                               mode == NAUTILUS_MODE_BROWSE &&
                               can_create_files && can_copy_files);
+    files_action_set_enabled (self, "compress-zip", /* peregrine: Compress, straight to .zip */
+                              mode == NAUTILUS_MODE_BROWSE &&
+                              can_create_files && can_copy_files);
 
     files_action_set_enabled (self, "open-item-location",
                               list_len_is_one (selection) &&
@@ -7619,6 +7665,9 @@ update_selection_menu (NautilusFilesView *self,
         g_menu_append_item (G_MENU (object), menu_item);
         g_object_unref (menu_item);
         g_free (item_label);
+
+        g_autofree char *zip_label = peregrine_compress_label (selection); /* peregrine: Compress, straight to .zip */
+        nautilus_menu_item_change_attribute (G_MENU_MODEL (gtk_builder_get_object (builder, "file-actions-section")), "peregrine_compress_zip", "label", zip_label); /* peregrine: the item names what it compresses */
 
         /* Open With <App> menu item */
         show_extract = show_app = show_run = item_opens_in_view;

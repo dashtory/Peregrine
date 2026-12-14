@@ -287,6 +287,20 @@ test_open_button (Fixture       *fixture,
     g_assert_true (g_str_has_prefix (gtk_button_get_label (open), "Open"));
 }
 
+/* An archive opens by extracting it, as a double click does. */
+static void
+test_open_button_archive (Fixture       *fixture,
+                          gconstpointer  user_data)
+{
+    GtkButton *open;
+
+    select_files (fixture, "4-archive.zip", NULL);
+    press_space (fixture);
+    open = peregrine_previewer_get_open_button ();
+    g_assert_true (gtk_widget_get_visible (GTK_WIDGET (open)));
+    g_assert_cmpstr (gtk_button_get_label (open), ==, "Extract");
+}
+
 static void
 test_info (Fixture       *fixture,
            gconstpointer  user_data)
@@ -360,6 +374,8 @@ main (int   argc,
                 fixture_set_up, test_multiple, fixture_tear_down);
     g_test_add ("/peregrine/previewer/open-button", Fixture, NULL,
                 fixture_set_up, test_open_button, fixture_tear_down);
+    g_test_add ("/peregrine/previewer/open-button-archive", Fixture, NULL,
+                fixture_set_up, test_open_button_archive, fixture_tear_down);
     g_test_add ("/peregrine/previewer/info", Fixture, NULL,
                 fixture_set_up, test_info, fixture_tear_down);
     g_test_add ("/peregrine/previewer/pdf", Fixture, NULL,

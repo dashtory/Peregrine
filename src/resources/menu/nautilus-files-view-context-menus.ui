@@ -216,6 +216,12 @@
         <attribute name="action">view.create-link-in-place</attribute>
         <attribute name="hidden-when">action-disabled</attribute>
       </item>
+      <item><!-- peregrine: Compress, straight to .zip; the label is set in update_selection_menu -->
+        <attribute name="label">Compress</attribute>
+        <attribute name="action">view.compress-zip</attribute>
+        <attribute name="hidden-when">action-disabled</attribute>
+        <attribute name="nautilus-menu-item">peregrine_compress_zip</attribute>
+      </item>
       <item>
         <attribute name="label" translatable="yes">C_ompress…</attribute>
         <attribute name="action">view.compress</attribute>

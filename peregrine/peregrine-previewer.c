@@ -89,6 +89,14 @@ update_open_button (PeregrinePreviewer *self,
         return;
     }
 
+    /* An archive opens by extracting it, as a double click does. */
+    if (nautilus_mime_file_extracts (file))
+    {
+        /* TRANSLATORS: the preview window's button for an archive. */
+        gtk_button_set_label (GTK_BUTTON (self->open_button), P_ ("Extract"));
+        return;
+    }
+
     /* In a sandbox the default application is unknown: the file opens
      * through the portal, which asks. */
     app = nautilus_mime_get_default_application_for_file (file);
@@ -364,6 +372,17 @@ action_open (GtkWidget  *widget,
         g_autoptr (GFile) location = nautilus_file_get_location (file);
 
         nautilus_window_slot_open_location_full (self->slot, location, NULL);
+    }
+    else if (nautilus_mime_file_extracts (file))
+    {
+        /* The view extracts beside the archive; the activation below
+         * refuses archives. */
+        NautilusFilesView *view = nautilus_window_slot_get_current_view (self->slot);
+
+        if (view != NULL)
+        {
+            nautilus_files_view_activate_file (view, file, NAUTILUS_OPEN_FLAG_NORMAL);
+        }
     }
     else
     {

@@ -24,6 +24,7 @@
 #include "peregrine/peregrine-file-operations.h"
 #include "peregrine/peregrine-duplicate.h"
 #include "peregrine/peregrine-conflict.h"
+#include "peregrine/peregrine-compress.h"
 #include "nautilus-file-changes-queue.h"
 
 #include "nautilus-progress-info.h"
@@ -7431,9 +7432,9 @@ extract_job_on_decide_destination (AutoarExtractor *extractor,
 
     g_autofree char *basename = g_file_get_basename (destination);
     GFile *decided_destination =
-        nautilus_generate_unique_file_in_directory (extract_job->destination_directory,
-                                                    basename,
-                                                    dest_is_dir);
+        peregrine_extract_destination (extract_job->destination_directory, /* peregrine: "name 2" for a taken name */
+                                       basename,
+                                       dest_is_dir);
 
     /* The extract_job->destination_decided variable signalizes whether the
      * extract_job->output_files list already contains the final location as
