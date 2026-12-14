@@ -73,6 +73,7 @@
 #include "peregrine/peregrine-inline-rename.h"
 #include "peregrine/peregrine-new-folder.h"
 #include "peregrine/peregrine-terminal.h"
+#include "peregrine/peregrine-type-select.h"
 
 /* Minimum starting update interval */
 #define UPDATE_INTERVAL_MIN 100
@@ -9403,6 +9404,7 @@ nautilus_files_view_init (NautilusFilesView *self)
     /* By default, :scope is GTK_SHORTCUT_SCOPE_LOCAL, so no need to set it. */
     gtk_event_controller_set_propagation_phase (controller, GTK_PHASE_CAPTURE);
     gtk_shortcut_controller_add_shortcut (GTK_SHORTCUT_CONTROLLER (controller), shortcut);
+    peregrine_type_select_attach (GTK_WIDGET (self)); /* peregrine: typing a name selects the file; added last, so it runs before Space */
 
     self->starred_cancellable = g_cancellable_new ();
     self->clipboard_cancellable = g_cancellable_new ();

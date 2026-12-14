@@ -41,6 +41,8 @@ peregrine_tests = {
   'test-peregrine-tree-drop': 'display',
   'test-peregrine-tree-keys': 'display',
   'test-peregrine-tree-move': 'display',
+  'test-peregrine-type-select': 'display',
+  'test-peregrine-type-select-match': 'displayless',
   'test-peregrine-undo-manager': 'displayless',
   'test-peregrine-zoom-standard': 'display',
 }

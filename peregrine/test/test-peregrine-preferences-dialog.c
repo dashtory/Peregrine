@@ -162,6 +162,34 @@ test_smooth_scrolling_row (void)
     g_object_unref (dialog);
 }
 
+/* The Typing Starts a Search row is the "type-to-search" key, off by
+ * default: typing a name selects the file. */
+static void
+test_type_to_search_row (void)
+{
+    AdwPreferencesDialog *dialog = ADW_PREFERENCES_DIALOG (adw_preferences_dialog_new ());
+    AdwPreferencesPage *page = ADW_PREFERENCES_PAGE (adw_preferences_page_new ());
+    GSettings *settings = peregrine_preferences_get ();
+    AdwSwitchRow *row;
+
+    g_object_ref_sink (dialog);
+    adw_preferences_dialog_add (dialog, page);
+    peregrine_preferences_dialog_setup (dialog);
+
+    row = find_switch_row (GTK_WIDGET (page), "T_yping Starts a Search");
+    g_assert_nonnull (row);
+    g_assert_false (adw_switch_row_get_active (row));
+
+    adw_switch_row_set_active (row, TRUE);
+    g_assert_true (g_settings_get_boolean (settings, PEREGRINE_PREFERENCES_TYPE_TO_SEARCH));
+
+    g_settings_set_boolean (settings, PEREGRINE_PREFERENCES_TYPE_TO_SEARCH, FALSE);
+    g_assert_false (adw_switch_row_get_active (row));
+
+    g_settings_reset (settings, PEREGRINE_PREFERENCES_TYPE_TO_SEARCH);
+    g_object_unref (dialog);
+}
+
 /* The checkbox of the row titled @title under @widget, or NULL. */
 static GtkCheckButton *
 find_check (GtkWidget  *widget,
@@ -375,6 +403,7 @@ main (int   argc,
     g_test_add_func ("/peregrine/preferences-dialog/warn-extension-change-row", test_warn_extension_change_row);
     g_test_add_func ("/peregrine/preferences-dialog/animations-row", test_animations_row);
     g_test_add_func ("/peregrine/preferences-dialog/smooth-scrolling-row", test_smooth_scrolling_row);
+    g_test_add_func ("/peregrine/preferences-dialog/type-to-search-row", test_type_to_search_row);
     g_test_add_func ("/peregrine/preferences-dialog/sidebar-page", test_sidebar_page);
     g_test_add_func ("/peregrine/preferences-dialog/sidebar-folders", test_sidebar_folders);
 

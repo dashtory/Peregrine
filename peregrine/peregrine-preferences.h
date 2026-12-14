@@ -22,6 +22,7 @@ G_BEGIN_DECLS
 #define PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_DRIVE_KINDS "sidebar-hidden-drive-kinds"
 #define PEREGRINE_PREFERENCES_SIDEBAR_OTHER_DRIVES "sidebar-other-drives"
 #define PEREGRINE_PREFERENCES_SIDEBAR_WIDTH "sidebar-width"
+#define PEREGRINE_PREFERENCES_TYPE_TO_SEARCH "type-to-search"
 #define PEREGRINE_PREFERENCES_WARN_EXTENSION_CHANGE "warn-extension-change"
 
 GSettings *peregrine_preferences_get (void);

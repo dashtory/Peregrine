@@ -35,6 +35,8 @@
 #include "nautilus-global-preferences.h"
 #include "nautilus-ui-utilities.h"
 
+#include "peregrine/peregrine-type-select.h"
+
 enum
 {
     PROP_ACTIVE = 1,
@@ -2888,12 +2890,12 @@ nautilus_window_slot_set_active (NautilusWindowSlot *self,
             nautilus_window_slot_sync_actions (self);
 
             gtk_widget_insert_action_group (GTK_WIDGET (window), "slot", self->slot_action_group);
-            nautilus_query_editor_set_input_interceptor (self->query_editor, GTK_WIDGET (window));
+            peregrine_type_select_set_interceptor (self->query_editor, GTK_WIDGET (window)); /* peregrine: typing selects, was nautilus_query_editor_set_input_interceptor () */
         }
         else
         {
             gtk_widget_insert_action_group (GTK_WIDGET (window), "slot", NULL);
-            nautilus_query_editor_set_input_interceptor (self->query_editor, NULL);
+            peregrine_type_select_set_interceptor (self->query_editor, NULL); /* peregrine: typing selects, was nautilus_query_editor_set_input_interceptor () */
         }
 
         g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_ACTIVE]);

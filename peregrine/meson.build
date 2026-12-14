@@ -64,6 +64,8 @@ peregrine_sources = files(
   'peregrine-tree-drop.h',
   'peregrine-tree-keys.c',
   'peregrine-tree-keys.h',
+  'peregrine-type-select.c',
+  'peregrine-type-select.h',
   'peregrine-undo-manager.c',
   'peregrine-undo-manager.h',
   'peregrine.c',
