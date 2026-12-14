@@ -81,6 +81,40 @@ wait_for_frames (GtkWidget *widget)
     gtk_widget_remove_tick_callback (widget, id);
 }
 
+static gboolean
+on_waited (gpointer user_data)
+{
+    gboolean *done = user_data;
+
+    *done = TRUE;
+
+    return G_SOURCE_REMOVE;
+}
+
+/* Lets @seconds pass with the main loop running. */
+static void
+wait_seconds (guint seconds)
+{
+    gboolean done = FALSE;
+
+    g_timeout_add_seconds (seconds, on_waited, &done);
+    while (!done)
+    {
+        g_main_context_iteration (NULL, TRUE);
+    }
+}
+
+static gboolean
+is_loaded (Fixture    *fixture,
+           const char *path)
+{
+    g_autoptr (GFile) location = g_file_resolve_relative_path (fixture->location, path);
+    g_autoptr (NautilusDirectory) directory = nautilus_directory_get (location);
+    NautilusFilesView *files_view = nautilus_window_slot_get_current_view (fixture->slot);
+
+    return nautilus_files_view_has_subdirectory (files_view, directory);
+}
+
 static GFile *
 child_of (GFile      *parent,
           const char *path)
@@ -169,6 +203,52 @@ set_expanded (Fixture    *fixture,
     wait_for_frames (fixture->column_view);
 }
 
+static gboolean
+exists (Fixture    *fixture,
+        const char *path)
+{
+    g_autoptr (GFile) location = child_of (fixture->location, path);
+
+    return g_file_query_exists (location, NULL);
+}
+
+/* Drops the files at @paths (NULL-terminated) into the folder at @dest
+ * ("" for the top), as a drop that moves them does, and waits for the
+ * move. */
+static void
+drop_move (Fixture     *fixture,
+           const char **paths,
+           const char  *dest)
+{
+    g_autoptr (GFile) target = child_of (fixture->location, dest);
+    g_autoslist (GFile) files = NULL;
+    g_auto (GValue) value = G_VALUE_INIT;
+    gboolean accepted = FALSE;
+
+    for (guint i = 0; paths[i] != NULL; i++)
+    {
+        files = g_slist_append (files, child_of (fixture->location, paths[i]));
+    }
+    g_value_init (&value, GDK_TYPE_FILE_LIST);
+    g_value_set_boxed (&value, files);
+
+    g_signal_emit_by_name (fixture->list_base, "perform-drop", &value, GDK_ACTION_MOVE, target, &accepted);
+    g_assert_true (accepted);
+
+    for (guint i = 0; paths[i] != NULL; i++)
+    {
+        g_autofree char *base = g_path_get_basename (paths[i]);
+        g_autofree char *moved = *dest != '\0' ? g_build_filename (dest, base, NULL) : g_strdup (base);
+
+        ITER_CONTEXT_WHILE (!exists (fixture, moved));
+    }
+    /* The view takes the changes up after a moment. */
+    for (guint i = 0; i < 10; i++)
+    {
+        wait_for_frames (fixture->column_view);
+    }
+}
+
 /* @path shows once, under @parent ("" for the top). */
 static void
 assert_shown_in (Fixture    *fixture,
@@ -254,6 +334,111 @@ fixture_tear_down (Fixture *fixture)
     test_clear_tmp_dir ();
 }
 
+/* As the user did: a folder open inside an open folder is dropped on
+ * another open folder, opened there, and its files dropped back on the
+ * first one. They must leave the moved folder's rows. */
+static void
+test_tree_move_out_of_moved_folder (void)
+{
+    const char *hierarchy[] =
+    {
+        "Alpha/",
+        "Alpha/a1",
+        "Alpha/Inner/",
+        "Alpha/Inner/in1",
+        "Alpha/Inner/in2",
+        "Beta/",
+        "Beta/b1",
+        "top1",
+        NULL
+    };
+    Fixture fixture = { 0 };
+
+    fixture_set_up (&fixture, hierarchy);
+
+    set_expanded (&fixture, "Alpha", TRUE, 2);
+    set_expanded (&fixture, "Alpha/Inner", TRUE, 2);
+    set_expanded (&fixture, "Beta", TRUE, 1);
+
+    drop_move (&fixture, (const char *[]) { "Alpha/Inner", NULL }, "Beta");
+    assert_shown_in (&fixture, "Beta/Inner", "Beta");
+    assert_not_shown (&fixture, "Beta/Inner/in1");
+
+    set_expanded (&fixture, "Beta/Inner", TRUE, 2);
+    assert_shown_in (&fixture, "Beta/Inner/in1", "Beta/Inner");
+
+    drop_move (&fixture, (const char *[]) { "Beta/Inner/in1", "Beta/Inner/in2", NULL }, "Alpha");
+    assert_shown_in (&fixture, "Alpha/in1", "Alpha");
+    assert_shown_in (&fixture, "Alpha/in2", "Alpha");
+
+    fixture_tear_down (&fixture);
+}
+
+/* The user moved an open folder and opened it at its new place. The row
+ * it had before reports itself closed as it leaves the tree, and the list
+ * unloads a closed folder two seconds later: that unloaded the folder open
+ * at its new place, whose rows then stayed as they were, so the files
+ * moved out of it stayed behind on screen. */
+static void
+test_tree_move_open_folder_stays_loaded (void)
+{
+    const char *hierarchy[] =
+    {
+        "Alpha/",
+        "Alpha/a1",
+        "Alpha/Inner/",
+        "Alpha/Inner/in1",
+        "Alpha/Inner/in2",
+        "Beta/",
+        "Beta/b1",
+        NULL
+    };
+    Fixture fixture = { 0 };
+
+    fixture_set_up (&fixture, hierarchy);
+
+    set_expanded (&fixture, "Alpha", TRUE, 2);
+    set_expanded (&fixture, "Alpha/Inner", TRUE, 2);
+    set_expanded (&fixture, "Beta", TRUE, 1);
+
+    drop_move (&fixture, (const char *[]) { "Alpha/Inner", NULL }, "Beta");
+    set_expanded (&fixture, "Beta/Inner", TRUE, 2);
+    g_assert_true (is_loaded (&fixture, "Beta/Inner"));
+
+    /* Past the delay after which a closed folder unloads. */
+    wait_seconds (3);
+    g_assert_true (is_loaded (&fixture, "Beta/Inner"));
+
+    drop_move (&fixture, (const char *[]) { "Beta/Inner/in1", NULL }, "Alpha");
+    assert_shown_in (&fixture, "Alpha/in1", "Alpha");
+    assert_shown_in (&fixture, "Beta/Inner/in2", "Beta/Inner");
+
+    fixture_tear_down (&fixture);
+}
+
+/* A folder the user closes still unloads, as upstream intends. */
+static void
+test_tree_closed_folder_unloads (void)
+{
+    const char *hierarchy[] =
+    {
+        "Alpha/",
+        "Alpha/a1",
+        NULL
+    };
+    Fixture fixture = { 0 };
+
+    fixture_set_up (&fixture, hierarchy);
+
+    set_expanded (&fixture, "Alpha", TRUE, 1);
+    g_assert_true (is_loaded (&fixture, "Alpha"));
+    set_expanded (&fixture, "Alpha", FALSE, 0);
+    wait_seconds (3);
+    g_assert_false (is_loaded (&fixture, "Alpha"));
+
+    fixture_tear_down (&fixture);
+}
+
 /* Open folders deleted from outside (a terminal, another app): their rows
  * go, nested ones included. The view looked up the store of a folder's
  * rows by its file, which can be a new object once the folder is gone, so
@@ -305,6 +490,52 @@ test_tree_delete_open_folders (void)
     fixture_tear_down (&fixture);
 }
 
+/* The user's first steps: files between open folders, onto a closed one
+ * and to the top. */
+static void
+test_tree_move_between_folders (void)
+{
+    const char *hierarchy[] =
+    {
+        "Alpha/",
+        "Alpha/a1",
+        "Alpha/a2",
+        "Alpha/a3",
+        "Beta/",
+        "Beta/b1",
+        "Beta/b2",
+        "Gamma/",
+        "top1",
+        NULL
+    };
+    Fixture fixture = { 0 };
+
+    fixture_set_up (&fixture, hierarchy);
+
+    set_expanded (&fixture, "Alpha", TRUE, 3);
+    set_expanded (&fixture, "Beta", TRUE, 2);
+
+    drop_move (&fixture, (const char *[]) { "Alpha/a1", NULL }, "Beta");
+    assert_shown_in (&fixture, "Beta/a1", "Beta");
+
+    drop_move (&fixture, (const char *[]) { "Alpha/a2", "Alpha/a3", NULL }, "Gamma");
+    assert_not_shown (&fixture, "Gamma/a2");
+    assert_not_shown (&fixture, "Gamma/a3");
+
+    drop_move (&fixture, (const char *[]) { "Beta/b1", NULL }, "");
+    assert_shown_in (&fixture, "b1", "");
+
+    drop_move (&fixture, (const char *[]) { "top1", NULL }, "Alpha");
+    assert_shown_in (&fixture, "Alpha/top1", "Alpha");
+
+    set_expanded (&fixture, "Gamma", TRUE, 2);
+    assert_shown_in (&fixture, "Gamma/a2", "Gamma");
+    assert_shown_in (&fixture, "Gamma/a3", "Gamma");
+
+
+    fixture_tear_down (&fixture);
+}
+
 int
 main (int   argc,
       char *argv[])
@@ -332,6 +563,14 @@ main (int   argc,
     adw_init ();
     peregrine_init ();
 
+    g_test_add_func ("/peregrine/list-view/tree-move-between-folders",
+                     test_tree_move_between_folders);
+    g_test_add_func ("/peregrine/list-view/tree-move-out-of-moved-folder",
+                     test_tree_move_out_of_moved_folder);
+    g_test_add_func ("/peregrine/list-view/tree-move-open-folder-stays-loaded",
+                     test_tree_move_open_folder_stays_loaded);
+    g_test_add_func ("/peregrine/list-view/tree-closed-folder-unloads",
+                     test_tree_closed_folder_unloads);
     g_test_add_func ("/peregrine/list-view/tree-delete-open-folders",
                      test_tree_delete_open_folders);
 

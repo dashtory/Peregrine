@@ -772,10 +772,40 @@ unload_file_timeout (gpointer data)
 
     g_autoptr (NautilusViewItem) item = gtk_tree_list_row_get_item (unload_data->row);
 
-    if (nautilus_file_is_gone (nautilus_view_item_get_file (item)))
+    if (item == NULL || nautilus_file_is_gone (nautilus_view_item_get_file (item)))
     {
         /* It's been removed in the meantime. */
         return;
+    }
+
+    if (!nautilus_file_is_directory (nautilus_view_item_get_file (item)))
+    {
+        /* Rows of files go out of the tree like those of folders. */
+        return;
+    }
+
+    /* A row taken out of the tree reports itself collapsed too: the row of
+     * a folder that was moved or removed, or of one inside a collapsed
+     * folder. Its file may be shown again by now, expanded and loaded, with
+     * another item or row, which must be left alone. */
+    NautilusViewModel *model = nautilus_list_base_get_model (NAUTILUS_LIST_BASE (self));
+
+    if (nautilus_view_model_get_item_for_file (model, nautilus_view_item_get_file (item)) != item)
+    {
+        return;
+    }
+
+    GtkWidget *item_ui = nautilus_view_item_get_item_ui (item);
+
+    if (NAUTILUS_IS_NAME_CELL (item_ui))
+    {
+        GtkTreeExpander *expander = nautilus_name_cell_get_expander (NAUTILUS_NAME_CELL (item_ui));
+        GtkTreeListRow *shown_row = gtk_tree_expander_get_list_row (expander);
+
+        if (shown_row != NULL && gtk_tree_list_row_get_expanded (shown_row))
+        {
+            return;
+        }
     }
 
     g_signal_emit (self, signals[UNLOAD_SUBDIRECTORY], 0, item);
