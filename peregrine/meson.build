@@ -34,6 +34,8 @@ peregrine_sources = files(
   'peregrine-duplicate.h',
   'peregrine-exif.c',
   'peregrine-exif.h',
+  'peregrine-extensions.c',
+  'peregrine-extensions.h',
   'peregrine-file-operations.c',
   'peregrine-file-operations.h',
   'peregrine-grid-hit.c',

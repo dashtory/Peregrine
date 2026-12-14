@@ -9,5 +9,5 @@ shared_module(
   ],
   dependencies: [gexiv, glycin, nautilus_extension],
   install: true,
-  install_dir: extensiondir,
+  install_dir: peregrine_extensiondir,  # peregrine: beside Nautilus's copy
 )

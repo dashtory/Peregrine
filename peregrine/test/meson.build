@@ -21,6 +21,7 @@ peregrine_tests = {
   'test-peregrine-duplicate': 'display',
   'test-peregrine-empty-trash': 'displayless',
   'test-peregrine-exif': 'displayless',
+  'test-peregrine-extensions': 'displayless',
   'test-peregrine-grid-hit': 'display',
   'test-peregrine-grid-layout': 'display',
   'test-peregrine-icon-badges': 'display',

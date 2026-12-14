@@ -11,6 +11,8 @@
 #include <config.h>
 #include "nautilus-module.h"
 
+#include "peregrine/peregrine-extensions.h" /* peregrine */
+
 #include <gmodule.h>
 
 #define NAUTILUS_TYPE_MODULE            (nautilus_module_get_type ())
@@ -173,6 +175,7 @@ nautilus_module_get_installed_module_names (void)
     return g_strjoinv ("\n", names);
 }
 
+G_GNUC_UNUSED /* peregrine: replaced by peregrine_extensions_load () */
 static void
 load_module_dir (const char *dirname)
 {
@@ -242,7 +245,7 @@ nautilus_module_setup (void)
     {
         initialized = TRUE;
 
-        load_module_dir (NAUTILUS_EXTENSIONDIR);
+        peregrine_extensions_load (nautilus_module_load_file); /* peregrine: Peregrine's directory, then Nautilus's */
     }
 }
 

@@ -10,5 +10,5 @@ shared_module(
   dependencies: [libm, gst_tag_dep, gst_pbutils_dep, nautilus_extension],
   c_args: ['-DG_LOG_DOMAIN="av-properties"'],
   install: true,
-  install_dir: extensiondir,
+  install_dir: peregrine_extensiondir,  # peregrine: beside Nautilus's copy
 )

@@ -182,6 +182,14 @@ peregrine_gettext_package = gettext_package + '-extra'
 bin_name = 'peregrine'
 user_directory_name = 'peregrine'
 
+# Peregrine's own extensions; the system's for Nautilus are loaded too,
+# from extensiondir.
+peregrine_extensiondir = join_paths(
+  libdir,
+  user_directory_name,
+  'extensions-' + nautilus_extension_major_version,
+)
+
 profile = get_option('profile')
 app_id_suffix = ''
 
@@ -211,6 +219,11 @@ conf.set_quoted(
   join_paths(prefix, datadir, user_directory_name),
 )
 conf.set_quoted('NAUTILUS_EXTENSIONDIR', join_paths(prefix, extensiondir))
+# peregrine
+conf.set_quoted(
+  'PEREGRINE_EXTENSIONDIR',
+  join_paths(prefix, peregrine_extensiondir),
+)
 conf.set_quoted('PACKAGE_VERSION', meson.project_version())
 conf.set_quoted('PROFILE', profile)
 conf.set_quoted('SETTINGS_SCHEMA_ID', settings_schema_id)
