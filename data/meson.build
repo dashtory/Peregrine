@@ -120,6 +120,7 @@ configure_file(
 
 # Upstream's schema source keeps its ids, so that it merges cleanly; the
 # installed copy carries the application's.
+fs = import('fs')
 schemas_dir = join_paths(datadir, 'glib-2.0', 'schemas')
 
 gschemas = [
@@ -139,6 +140,19 @@ gschemas = [
     install_dir: schemas_dir,
   ),
 ]
+
+# Peregrine's own keys, and its defaults for upstream's keys.
+foreach source, output : {
+  '../peregrine/data/peregrine.gschema.xml': f'@settings_schema_id@.extra.gschema.xml',
+  '../peregrine/data/peregrine.gschema.override': f'50_@settings_schema_id@.gschema.override',
+}
+  gschemas += fs.copyfile(
+    source,
+    output,
+    install: true,
+    install_dir: schemas_dir,
+  )
+endforeach
 
 custom_target(
   'gschemas.compiled',

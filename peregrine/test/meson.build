@@ -1,1 +1,31 @@
+# Peregrine's tests, with the same environment as upstream's tests.
+# Displayless ones run in the displayless and peregrine suites; display ones
+# only in the display suite (built with -Dtests=all), so `--suite peregrine`
+# never needs a display.
+
+peregrine_tests = {
   'test-application-identity': 'displayless',
+  'test-peregrine-settings': 'displayless',
+}
+
+foreach test_name, suite : peregrine_tests
+  if suite == 'display' and get_option('tests') != 'all'
+    continue
+  endif
+
+  test(
+    test_name,
+    executable(
+      test_name,
+      test_name + '.c',
+      dependencies: [libnautilus_dep, libtestutils_dep],
+    ),
+    env: [
+      test_env,
+      'G_TEST_BUILDDIR=@0@'.format(meson.current_build_dir()),
+      'G_TEST_SRCDIR=@0@'.format(meson.current_source_dir()),
+    ],
+    timeout: 60,
+    suite: suite == 'display' ? ['display'] : ['displayless', 'peregrine'],
+  )
+endforeach

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Peregrine's own settings. Keys taken over from Nautilus keep their
+     meaning and live in data/org.gnome.nautilus.gschema.xml. -->
+<schemalist>
+  <schema path="/io/github/dashtory/Peregrine/extra/" id="io.github.dashtory.Peregrine.extra" gettext-domain="peregrine-extra">
+  </schema>
+</schemalist>

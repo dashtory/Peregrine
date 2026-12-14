@@ -178,6 +178,7 @@ conf = configuration_data()
 base_application_id = 'io.github.dashtory.Peregrine'
 settings_schema_id = 'io.github.dashtory.Peregrine'
 gettext_package = 'peregrine'
+peregrine_gettext_package = gettext_package + '-extra'
 bin_name = 'peregrine'
 user_directory_name = 'peregrine'
 
@@ -202,6 +203,7 @@ endif
 conf.set_quoted('APPLICATION_ID', application_id)
 conf.set_quoted('DBUS_OBJECT_PATH', dbus_object_path)
 conf.set_quoted('GETTEXT_PACKAGE', gettext_package)
+conf.set_quoted('PEREGRINE_GETTEXT_PACKAGE', peregrine_gettext_package)
 conf.set_quoted('LOCALEDIR', join_paths(prefix, localedir))
 conf.set_quoted('NAUTILUS_DATADIR', join_paths(prefix, datadir, 'nautilus'))
 conf.set_quoted('NAUTILUS_EXTENSIONDIR', join_paths(prefix, extensiondir))
@@ -249,6 +251,7 @@ subdirs = [
   'data',
   'libnautilus-extension',
   'po',
+  'peregrine',  # peregrine: Peregrine's own code, built into libnautilus
   'src',
 ]
 
@@ -274,6 +277,11 @@ endif
 foreach dir : subdirs
   subdir(dir)
 endforeach
+
+# peregrine: after test/, which defines the tests' environment
+if get_option('tests') != 'none'
+  subdir('peregrine/test')
+endif
 
 #############
 # End build #

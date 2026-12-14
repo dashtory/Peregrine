@@ -29,6 +29,7 @@
 #include <nautilus-extension.h>
 #include <signal.h>
 
+#include "peregrine/peregrine.h"
 #include "nautilus-bookmark-list.h"
 #include "nautilus-clipboard.h"
 #include "nautilus-date-utilities.h"
@@ -1056,6 +1057,9 @@ nautilus_application_startup (GApplication *app)
      * is called for us.
      */
     G_APPLICATION_CLASS (nautilus_application_parent_class)->startup (G_APPLICATION (self));
+
+    /* peregrine: set up Peregrine's layer once GTK is initialized */
+    peregrine_init ();
 
     gtk_window_set_default_icon_name (APPLICATION_ID);
 

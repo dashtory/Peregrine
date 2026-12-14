@@ -295,6 +295,9 @@ libnautilus_sources = [
   'nautilus-x-content-bar.h',
 ]
 
+# peregrine: Peregrine's own code (peregrine/meson.build)
+libnautilus_sources += peregrine_sources
+
 nautilus_deps = [
   cloudproviders,
   config_h,
