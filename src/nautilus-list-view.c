@@ -15,6 +15,7 @@
 #include "nautilus-list-view.h"
 
 #include "libnautilus-extension/nautilus-column-private.h"
+#include "peregrine/peregrine-tree-keys.h"
 #include "nautilus-column-chooser.h"
 #include "nautilus-column-utilities.h"
 #include "nautilus-directory.h"
@@ -850,6 +851,12 @@ tree_expander_shortcut_cb (GtkWidget *widget,
     if (!self->expand_as_a_tree)
     {
         return FALSE;
+    }
+
+    /* peregrine: the keys open and close every selected folder */
+    if (peregrine_tree_keys_press (self->view_ui, keyval))
+    {
+        return TRUE;
     }
 
     /* Hack to find the focus item. */

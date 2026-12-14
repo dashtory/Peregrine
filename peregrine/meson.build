@@ -36,6 +36,8 @@ peregrine_sources = files(
   'peregrine-tree-motion.h',
   'peregrine-tree-drop.c',
   'peregrine-tree-drop.h',
+  'peregrine-tree-keys.c',
+  'peregrine-tree-keys.h',
   'peregrine.c',
   'peregrine.h',
 ) + peregrine_resources
