@@ -718,6 +718,8 @@ test_no_focus_ring (void)
     test_clear_tmp_dir ();
 }
 
+/* Narrow margins: rows start 10px from the sides of the view and 5px under
+ * the column headers. */
 static void
 test_list_margins (void)
 {
@@ -744,11 +746,11 @@ test_list_margins (void)
 
     /* From the view's border box: its padding is the margin. */
     g_assert_true (gtk_widget_compute_bounds (column_view, column_view, &view_box));
-    g_assert_cmpfloat_with_epsilon (in_view.origin.x - view_box.origin.x, 8, 0.5);
+    g_assert_cmpfloat_with_epsilon (in_view.origin.x - view_box.origin.x, 10, 0.5);
     g_assert_cmpfloat_with_epsilon (view_box.origin.x + view_box.size.width - in_view.origin.x - in_view.size.width,
-                                    8, 0.5);
+                                    10, 0.5);
     g_assert_true (gtk_widget_compute_bounds (list_view, list_view, &list_box));
-    g_assert_cmpfloat (in_list.origin.y - list_box.origin.y, <=, 2.5);
+    g_assert_cmpfloat_with_epsilon (in_list.origin.y - list_box.origin.y, 5, 0.5);
 
     gtk_window_destroy (window);
     test_clear_tmp_dir ();

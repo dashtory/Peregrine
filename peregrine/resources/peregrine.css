@@ -110,6 +110,19 @@
 .nautilus-grid-view gridview > child {
   outline-color: transparent;
 }
+/* The arrow near the row's edge: its box starts at the edge, over the name
+ * cell's own 6px, so the arrow is 8px into the row (24 with large icons),
+ * not 14. With small icons the box is the arrow itself: it starts 2px in,
+ * not 6. Only the tree's first step moves, so the steps stay in line; a
+ * flat list has no arrow, and its icons keep their place. */
+.nautilus-list-view treeexpander > :first-child {
+  margin-left: -6px;
+}
+
+.nautilus-list-view.peregrine-icons-small treeexpander > :first-child {
+  margin-left: -4px;
+}
+
 /* Adjacent selected rows make one block: only its top and bottom are
  * rounded (classes set by peregrine/peregrine-list-stripes.c, only on rows
  * that show as selected). */
@@ -128,20 +141,56 @@
  * column headers. The listview's negative margins and the rows' positive
  * ones keep upstream's way of extending rubberbanding into the padding. */
 .nautilus-list-view columnview {
-  padding-left: 8px;
-  padding-right: 8px;
+  padding-left: 10px;
+  padding-right: 10px;
 }
 
 .nautilus-list-view columnview > listview {
-  margin-left: -8px;
-  margin-right: -8px;
-  padding-top: 2px;
-  padding-bottom: 8px;
+  margin-left: -10px;
+  margin-right: -10px;
+  padding-top: 5px;
+  padding-bottom: 10px;
 }
 
 .nautilus-list-view columnview > listview > row {
-  margin-left: 8px;
-  margin-right: 8px;
+  margin-left: 10px;
+  margin-right: 10px;
+}
+
+/* Row heights: 20px with icons of 16 (the compact level), 36px with icons
+ * of 32, and 72px with icons of 64 in proportion. At the compact level a
+ * line of text sets the height, 18 or 19px with the usual system fonts: a
+ * minimum height instead of padding keeps the row at 20 with either. */
+.nautilus-list-view .nautilus-view-cell {
+  padding-top: 2px;
+  padding-bottom: 2px;
+}
+
+.nautilus-list-view.compact .nautilus-view-cell {
+  padding-top: 0;
+  padding-bottom: 0;
+  min-height: 20px;
+}
+
+.nautilus-list-view.peregrine-icons-large .nautilus-view-cell {
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+
+/* Column headers 28px high. */
+.nautilus-list-view columnview > header > button {
+  min-height: 28px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+/* Thin separators between the column titles: 1px wide, 19px high,
+ * centred. */
+.nautilus-list-view columnview > header > button + button {
+  background-image: image(color-mix(in srgb, currentColor 12%, transparent));
+  background-size: 1px 19px;
+  background-position: left center;
+  background-repeat: no-repeat;
 }
 
 .nautilus-grid-view gridview {

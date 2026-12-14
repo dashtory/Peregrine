@@ -10,6 +10,7 @@ peregrine_tests = {
   'test-peregrine-defaults': 'displayless',
   'test-peregrine-empty-trash': 'displayless',
   'test-peregrine-icon-shadow': 'display',
+  'test-peregrine-list-fit': 'display',
   'test-peregrine-list-stripes': 'display',
   'test-peregrine-preferences-dialog': 'display',
   'test-peregrine-settings': 'displayless',
