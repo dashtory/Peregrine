@@ -25,6 +25,7 @@
 #include "peregrine/peregrine.h"
 #include "peregrine/peregrine-preferences.h"
 #include "peregrine/peregrine-sidebar.h"
+#include "peregrine/peregrine-sidebar-resize.h"
 
 typedef struct
 {
@@ -1275,10 +1276,12 @@ test_install_in_window (void)
     GtkWidget *sidebar;
     GtkWidget *split_view;
 
+    g_settings_reset (settings, PEREGRINE_PREFERENCES_SIDEBAR_WIDTH);
     g_settings_set_boolean (settings, PEREGRINE_PREFERENCES_OWN_SIDEBAR, FALSE);
     window = build_window (&upstream_sidebar);
     peregrine_sidebar_install (window, upstream_sidebar);
     g_assert_null (find_widget (window, PEREGRINE_TYPE_SIDEBAR));
+    g_assert_false (peregrine_sidebar_toggles_when_wide ());
     g_assert_true (find_widget (window, NAUTILUS_TYPE_PLACES_SIDEBAR) == upstream_sidebar);
     gtk_window_destroy (GTK_WINDOW (window));
 
@@ -1288,6 +1291,9 @@ test_install_in_window (void)
     sidebar = find_widget (window, PEREGRINE_TYPE_SIDEBAR);
     g_assert_nonnull (sidebar);
     g_assert_null (find_widget (window, NAUTILUS_TYPE_PLACES_SIDEBAR));
+    /* F9 brings back a sidebar hidden by its edge (the hook in
+     * nautilus-window.c leaves the action enabled). */
+    g_assert_true (peregrine_sidebar_toggles_when_wide ());
     /* Upstream's widget lives on for the window's own pointers to it. */
     g_assert_true (NAUTILUS_IS_PLACES_SIDEBAR (upstream_sidebar));
 
@@ -1308,6 +1314,228 @@ test_install_in_window (void)
 
     g_settings_reset (settings, PEREGRINE_PREFERENCES_OWN_SIDEBAR);
     ITER_CONTEXT_WHILE (g_main_context_pending (NULL));
+}
+
+/* A window @width wide with Peregrine's sidebar, on screen. */
+static GtkWidget *
+present_window (int                   width,
+                GtkTextDirection      direction,
+                AdwOverlaySplitView **split_view_out)
+{
+    GtkWidget *upstream_sidebar;
+    GtkWidget *window = build_window (&upstream_sidebar);
+    GtkWidget *sidebar;
+    AdwOverlaySplitView *split_view;
+
+    peregrine_sidebar_install (window, upstream_sidebar);
+    sidebar = find_widget (window, PEREGRINE_TYPE_SIDEBAR);
+    split_view = ADW_OVERLAY_SPLIT_VIEW (gtk_widget_get_ancestor (sidebar, ADW_TYPE_OVERLAY_SPLIT_VIEW));
+    gtk_widget_set_direction (GTK_WIDGET (split_view), direction);
+    gtk_window_set_default_size (GTK_WINDOW (window), width, 600);
+    gtk_window_present (GTK_WINDOW (window));
+    ITER_CONTEXT_WHILE (gtk_widget_get_width (sidebar) == 0);
+    wait_for_frames (sidebar);
+
+    *split_view_out = split_view;
+
+    return window;
+}
+
+static int
+get_sidebar_width (AdwOverlaySplitView *split_view)
+{
+    GtkWidget *pane = adw_overlay_split_view_get_sidebar (split_view);
+
+    wait_for_frames (GTK_WIDGET (split_view));
+
+    return gtk_widget_get_width (pane);
+}
+
+static int
+get_width_key (void)
+{
+    return g_settings_get_int (peregrine_preferences_get (), PEREGRINE_PREFERENCES_SIDEBAR_WIDTH);
+}
+
+static void
+reset_width_key (void)
+{
+    g_settings_reset (peregrine_preferences_get (), PEREGRINE_PREFERENCES_SIDEBAR_WIDTH);
+}
+
+/* A new window's sidebar is as wide as the key says, 195px unless a drag
+ * set it. */
+static void
+test_resize_from_key (void)
+{
+    AdwOverlaySplitView *split_view;
+    GtkWidget *window;
+
+    reset_width_key ();
+    window = present_window (1200, GTK_TEXT_DIR_LTR, &split_view);
+    g_assert_cmpint (get_sidebar_width (split_view), ==, 195);
+    gtk_window_destroy (GTK_WINDOW (window));
+
+    g_settings_set_int (peregrine_preferences_get (), PEREGRINE_PREFERENCES_SIDEBAR_WIDTH, 260);
+    window = present_window (1200, GTK_TEXT_DIR_LTR, &split_view);
+    g_assert_cmpint (get_sidebar_width (split_view), ==, 260);
+    gtk_window_destroy (GTK_WINDOW (window));
+
+    reset_width_key ();
+}
+
+/* The sidebar's edge takes a press and the width follows the drag between
+ * 140 and 400px; the key is written on release. */
+static void
+test_resize_drag (void)
+{
+    AdwOverlaySplitView *split_view;
+    GtkWidget *window;
+
+    reset_width_key ();
+    window = present_window (1200, GTK_TEXT_DIR_LTR, &split_view);
+
+    g_assert_false (peregrine_sidebar_resize_begin_for_test (split_view, 195 + 10, 300));
+    g_assert_false (peregrine_sidebar_resize_begin_for_test (split_view, 195 - 10, 300));
+    g_assert_true (peregrine_sidebar_resize_begin_for_test (split_view, 196, 300));
+
+    peregrine_sidebar_resize_update_for_test (split_view, 60);
+    g_assert_cmpint (get_sidebar_width (split_view), ==, 255);
+    g_assert_cmpint (get_width_key (), ==, 195);
+
+    peregrine_sidebar_resize_update_for_test (split_view, 500);
+    g_assert_cmpint (get_sidebar_width (split_view), ==, 400);
+
+    peregrine_sidebar_resize_update_for_test (split_view, -100);
+    g_assert_cmpint (get_sidebar_width (split_view), ==, 140);
+    g_assert_true (adw_overlay_split_view_get_show_sidebar (split_view));
+
+    peregrine_sidebar_resize_update_for_test (split_view, 5);
+    peregrine_sidebar_resize_end_for_test (split_view);
+    g_assert_cmpint (get_sidebar_width (split_view), ==, 200);
+    g_assert_cmpint (get_width_key (), ==, 200);
+
+    /* The new edge takes the next press. */
+    g_assert_true (peregrine_sidebar_resize_begin_for_test (split_view, 201, 300));
+    peregrine_sidebar_resize_end_for_test (split_view);
+
+    gtk_window_destroy (GTK_WINDOW (window));
+    reset_width_key ();
+}
+
+/* Dragged to leave less than half the minimum, the sidebar hides; back
+ * over that line in the same drag, it shows at the minimum. Hidden, it
+ * keeps the key, and a drag from the window's edge brings it back. */
+static void
+test_resize_hide (void)
+{
+    AdwOverlaySplitView *split_view;
+    GtkWidget *window;
+
+    reset_width_key ();
+    set_animations (FALSE);
+    window = present_window (1200, GTK_TEXT_DIR_LTR, &split_view);
+
+    g_assert_true (peregrine_sidebar_resize_begin_for_test (split_view, 195, 300));
+    peregrine_sidebar_resize_update_for_test (split_view, -130);
+    g_assert_false (adw_overlay_split_view_get_show_sidebar (split_view));
+    peregrine_sidebar_resize_update_for_test (split_view, -120);
+    g_assert_true (adw_overlay_split_view_get_show_sidebar (split_view));
+    g_assert_cmpint (get_sidebar_width (split_view), ==, 140);
+    peregrine_sidebar_resize_update_for_test (split_view, -140);
+    peregrine_sidebar_resize_end_for_test (split_view);
+    g_assert_false (adw_overlay_split_view_get_show_sidebar (split_view));
+    g_assert_cmpint (get_width_key (), ==, 195);
+
+    /* As F9 does: back at the width it had before the drag. */
+    adw_overlay_split_view_set_show_sidebar (split_view, TRUE);
+    g_assert_cmpint (get_sidebar_width (split_view), ==, 195);
+    adw_overlay_split_view_set_show_sidebar (split_view, FALSE);
+
+    g_assert_false (peregrine_sidebar_resize_begin_for_test (split_view, 140, 300));
+    g_assert_true (peregrine_sidebar_resize_begin_for_test (split_view, 2, 300));
+    peregrine_sidebar_resize_update_for_test (split_view, 40);
+    g_assert_false (adw_overlay_split_view_get_show_sidebar (split_view));
+    peregrine_sidebar_resize_update_for_test (split_view, 230);
+    peregrine_sidebar_resize_end_for_test (split_view);
+    g_assert_true (adw_overlay_split_view_get_show_sidebar (split_view));
+    g_assert_cmpint (get_sidebar_width (split_view), ==, 230);
+    g_assert_cmpint (get_width_key (), ==, 230);
+
+    gtk_window_destroy (GTK_WINDOW (window));
+    set_animations (TRUE);
+    reset_width_key ();
+}
+
+/* Open windows keep their own width; new ones take the last one set. */
+static void
+test_resize_per_window (void)
+{
+    AdwOverlaySplitView *first, *second, *third;
+    GtkWidget *first_window, *second_window, *third_window;
+
+    reset_width_key ();
+    first_window = present_window (1200, GTK_TEXT_DIR_LTR, &first);
+    second_window = present_window (1200, GTK_TEXT_DIR_LTR, &second);
+
+    g_assert_true (peregrine_sidebar_resize_begin_for_test (second, 195, 300));
+    peregrine_sidebar_resize_update_for_test (second, 50);
+    peregrine_sidebar_resize_end_for_test (second);
+    g_assert_cmpint (get_sidebar_width (second), ==, 245);
+    g_assert_cmpint (get_sidebar_width (first), ==, 195);
+
+    third_window = present_window (1200, GTK_TEXT_DIR_LTR, &third);
+    g_assert_cmpint (get_sidebar_width (third), ==, 245);
+
+    gtk_window_destroy (GTK_WINDOW (first_window));
+    gtk_window_destroy (GTK_WINDOW (second_window));
+    gtk_window_destroy (GTK_WINDOW (third_window));
+    reset_width_key ();
+}
+
+/* A narrow window's sidebar slides over the content: its edge is no
+ * handle. */
+static void
+test_resize_collapsed (void)
+{
+    AdwOverlaySplitView *split_view;
+    GtkWidget *window;
+
+    reset_width_key ();
+    window = present_window (1200, GTK_TEXT_DIR_LTR, &split_view);
+    adw_overlay_split_view_set_collapsed (split_view, TRUE);
+    adw_overlay_split_view_set_show_sidebar (split_view, TRUE);
+    g_assert_false (peregrine_sidebar_resize_begin_for_test (split_view, 195, 300));
+    g_assert_false (peregrine_sidebar_resize_begin_for_test (split_view, 2, 300));
+
+    gtk_window_destroy (GTK_WINDOW (window));
+}
+
+/* Right to left, the sidebar is on the right, and a drag to the left
+ * widens it. */
+static void
+test_resize_rtl (void)
+{
+    AdwOverlaySplitView *split_view;
+    GtkWidget *window;
+    graphene_rect_t box;
+    int width;
+
+    reset_width_key ();
+    window = present_window (1200, GTK_TEXT_DIR_RTL, &split_view);
+    width = gtk_widget_get_width (GTK_WIDGET (split_view));
+
+    g_assert_false (peregrine_sidebar_resize_begin_for_test (split_view, 195, 300));
+    g_assert_true (peregrine_sidebar_resize_begin_for_test (split_view, width - 196, 300));
+    peregrine_sidebar_resize_update_for_test (split_view, -60);
+    peregrine_sidebar_resize_end_for_test (split_view);
+    g_assert_cmpint (get_sidebar_width (split_view), ==, 255);
+    g_assert_true (gtk_widget_compute_bounds (adw_overlay_split_view_get_sidebar (split_view),
+                                              GTK_WIDGET (split_view), &box));
+    g_assert_cmpfloat_with_epsilon (box.origin.x, width - 255, 0.5);
+
+    gtk_window_destroy (GTK_WINDOW (window));
+    reset_width_key ();
 }
 
 int
@@ -1340,6 +1568,12 @@ main (int   argc,
     g_autoptr (NautilusApplication) app = nautilus_application_new ();
 
     g_test_add_func ("/peregrine/sidebar/install-in-window", test_install_in_window);
+    g_test_add_func ("/peregrine/sidebar/resize-from-key", test_resize_from_key);
+    g_test_add_func ("/peregrine/sidebar/resize-drag", test_resize_drag);
+    g_test_add_func ("/peregrine/sidebar/resize-hide", test_resize_hide);
+    g_test_add_func ("/peregrine/sidebar/resize-per-window", test_resize_per_window);
+    g_test_add_func ("/peregrine/sidebar/resize-collapsed", test_resize_collapsed);
+    g_test_add_func ("/peregrine/sidebar/resize-rtl", test_resize_rtl);
     g_test_add ("/peregrine/sidebar/collapse-section", Fixture, NULL,
                 fixture_set_up, test_collapse_section, fixture_tear_down);
     g_test_add ("/peregrine/sidebar/section-slides", Fixture, NULL,

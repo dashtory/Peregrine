@@ -26,6 +26,7 @@
 
 #include "peregrine.h"
 #include "peregrine-preferences.h"
+#include "peregrine-sidebar-resize.h"
 
 #ifdef GDK_WINDOWING_X11
 #include <gdk/x11/gdkx.h>
@@ -35,7 +36,6 @@
 #define FILE_KEY "peregrine-sidebar-file"
 #define CHEVRON_KEY "peregrine-sidebar-chevron"
 #define REVEALER_KEY "peregrine-sidebar-revealer"
-#define DEFAULT_SIDEBAR_WIDTH 195
 /* Keep in step with the chevron's transition in peregrine.css. */
 #define SECTION_ANIMATION_DURATION 200
 #define UPSTREAM_SIDEBAR_KEY "peregrine-upstream-sidebar"
@@ -2388,21 +2388,6 @@ peregrine_sidebar_get_window_slot (PeregrineSidebar *self)
  * key is on. Upstream's widget is kept alive, unparented, since the window
  * keeps pointers to it; its own setup in the window stays as it is.
  */
-static void
-set_default_width (GtkWidget *toolbar_view)
-{
-    GtkWidget *split_view = gtk_widget_get_ancestor (toolbar_view, ADW_TYPE_OVERLAY_SPLIT_VIEW);
-
-    if (split_view == NULL)
-    {
-        return;
-    }
-
-    adw_overlay_split_view_set_sidebar_width_unit (ADW_OVERLAY_SPLIT_VIEW (split_view), ADW_LENGTH_UNIT_PX);
-    adw_overlay_split_view_set_min_sidebar_width (ADW_OVERLAY_SPLIT_VIEW (split_view), DEFAULT_SIDEBAR_WIDTH);
-    adw_overlay_split_view_set_max_sidebar_width (ADW_OVERLAY_SPLIT_VIEW (split_view), DEFAULT_SIDEBAR_WIDTH);
-}
-
 void
 peregrine_sidebar_install (GtkWidget *window,
                            GtkWidget *upstream_sidebar)
@@ -2411,6 +2396,7 @@ peregrine_sidebar_install (GtkWidget *window,
     NautilusApplication *application = NAUTILUS_APPLICATION (g_application_get_default ());
     g_autoptr (PeregrineSidebarModel) model = NULL;
     GtkWidget *sidebar;
+    GtkWidget *split_view;
 
     if (!g_settings_get_boolean (peregrine_preferences_get (), PEREGRINE_PREFERENCES_OWN_SIDEBAR))
     {
@@ -2427,5 +2413,24 @@ peregrine_sidebar_install (GtkWidget *window,
     gtk_widget_set_vexpand (sidebar, TRUE);
     adw_toolbar_view_set_content (ADW_TOOLBAR_VIEW (toolbar_view), sidebar);
     g_object_bind_property (window, "active-slot", sidebar, "window-slot", G_BINDING_SYNC_CREATE);
-    set_default_width (toolbar_view);
+
+    split_view = gtk_widget_get_ancestor (toolbar_view, ADW_TYPE_OVERLAY_SPLIT_VIEW);
+    if (split_view != NULL)
+    {
+        peregrine_sidebar_resize_attach (ADW_OVERLAY_SPLIT_VIEW (split_view));
+    }
+}
+
+/**
+ * peregrine_sidebar_toggles_when_wide:
+ *
+ * Whether the window's toggle-sidebar action (F9) works in a wide window
+ * too. Upstream enables it only in a narrow one, where the sidebar slides
+ * over the content; Peregrine's sidebar hides in any window when its edge
+ * is dragged in, and F9 must bring it back.
+ */
+gboolean
+peregrine_sidebar_toggles_when_wide (void)
+{
+    return g_settings_get_boolean (peregrine_preferences_get (), PEREGRINE_PREFERENCES_OWN_SIDEBAR);
 }

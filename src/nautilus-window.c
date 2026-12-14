@@ -1144,8 +1144,12 @@ nautilus_window_initialize_actions (NautilusWindow *window)
     nautilus_window_on_undo_changed (nautilus_file_undo_manager_get (), window);
 
     action = g_action_map_lookup_action (G_ACTION_MAP (window), "toggle-sidebar");
-    g_object_bind_property (window->split_view, "collapsed",
-                            action, "enabled", G_BINDING_SYNC_CREATE);
+    /* peregrine: the sidebar can be hidden in a wide window too */
+    if (!peregrine_sidebar_toggles_when_wide ())
+    {
+        g_object_bind_property (window->split_view, "collapsed",
+                                action, "enabled", G_BINDING_SYNC_CREATE);
+    }
 
     action = g_action_map_lookup_action (G_ACTION_MAP (window), "restore-tab");
     g_simple_action_set_enabled (G_SIMPLE_ACTION (action), FALSE);

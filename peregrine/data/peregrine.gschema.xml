@@ -28,6 +28,12 @@
       <summary>Collapsed sidebar sections</summary>
       <description>Sections of the sidebar shown collapsed: "favorites", "locations".</description>
     </key>
+    <key type="i" name="sidebar-width">
+      <range min="140" max="400"/>
+      <default>195</default>
+      <summary>Width of the sidebar in new windows</summary>
+      <description>The sidebar's width in pixels, as last set by dragging its edge in any window. Windows already open keep their own width.</description>
+    </key>
     <key type="as" name="sidebar-hidden-drive-kinds">
       <default>[]</default>
       <summary>Kinds of drives left out of the sidebar</summary>
