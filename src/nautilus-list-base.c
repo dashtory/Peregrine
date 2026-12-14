@@ -16,6 +16,7 @@
 #include "nautilus-file.h"
 #include "nautilus-global-preferences.h"
 #include "peregrine/peregrine-list-stripes.h"
+#include "peregrine/peregrine-tree-drop.h"
 
 #ifdef GDK_WINDOWING_X11
 #include <gdk/x11/gdkx.h>
@@ -563,6 +564,11 @@ get_preferred_action (NautilusFile *target_file,
 {
     GdkDragAction action = 0;
 
+    if (peregrine_tree_drop_is_into_dragged (target_file, value)) /* peregrine: no drop into what is dragged */
+    {
+        return 0;
+    }
+
     if (value == NULL)
     {
         action = nautilus_dnd_get_preferred_action (target_file, NULL);
@@ -613,10 +619,16 @@ on_item_drag_enter (GtkDropTarget *target,
         return 0;
     }
 
-    item = nautilus_view_cell_get_item (cell);
+    item = peregrine_tree_drop_get_item (cell, gtk_drop_target_get_value (target)); /* peregrine: drops on tree rows */
     if (item == NULL)
     {
         gtk_drop_target_reject (target);
+        return 0;
+    }
+
+    /* peregrine: no drop into what is dragged, and none for the view either */
+    if (peregrine_tree_drop_is_into_dragged (nautilus_view_item_get_file (item), gtk_drop_target_get_value (target)))
+    {
         return 0;
     }
 
@@ -662,7 +674,7 @@ on_item_drag_value_notify (GObject    *object,
         return;
     }
 
-    item = nautilus_view_cell_get_item (cell);
+    item = peregrine_tree_drop_get_item (cell, value); /* peregrine: drops on tree rows */
     g_return_if_fail (NAUTILUS_IS_VIEW_ITEM (item));
 
     priv->drag_item_action = get_preferred_action (nautilus_view_item_get_file (item), value);
@@ -697,6 +709,7 @@ on_item_drag_leave (GtkDropTarget *dest,
     g_autoptr (NautilusViewItem) item = nautilus_view_cell_get_item (cell);
 
     nautilus_view_item_set_drag_accept (item, FALSE);
+    peregrine_tree_drop_leave (cell); /* peregrine: drops on tree rows */
 }
 
 static gboolean
@@ -716,7 +729,7 @@ on_item_drop (GtkDropTarget *target,
     }
 
     NautilusListBasePrivate *priv = nautilus_list_base_get_instance_private (self);
-    g_autoptr (NautilusViewItem) item = nautilus_view_cell_get_item (cell);
+    g_autoptr (NautilusViewItem) item = peregrine_tree_drop_get_item (cell, value); /* peregrine: drops on tree rows */
     GdkDragAction actions;
     g_autoptr (GFile) target_location = nautilus_file_get_location (nautilus_view_item_get_file (item));
     gboolean accepted = FALSE;
@@ -741,6 +754,11 @@ on_item_drop (GtkDropTarget *target,
 
     /* In x11 the leave signal isn't emitted on a drop so we need to clear the timeout */
     g_clear_handle_id (&priv->hover_timer_id, g_source_remove);
+
+    if (peregrine_tree_drop_is_into_dragged (nautilus_view_item_get_file (item), value)) /* peregrine: no drop into what is dragged */
+    {
+        return FALSE;
+    }
 
     g_signal_emit (self, signals[PERFORM_DROP], 0,
                    value, actions, target_location,
