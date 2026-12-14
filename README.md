@@ -36,7 +36,11 @@ meson test -C _build
 ```
 
 Peregrine installs under its own name (`peregrine`,
-`io.github.dashtory.Peregrine`) and can run next to Files.
+`io.github.dashtory.Peregrine`) and shares no installed file with Files,
+so both can be installed and run at once. It loads the extensions
+installed for Files as well as its own. Its copy of the extension library
+is private; `-Dextension_sdk=true` installs the library, headers and
+pkg-config file for building extensions instead.
 
 ## Source layout
 

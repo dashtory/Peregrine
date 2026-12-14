@@ -182,11 +182,11 @@ peregrine_gettext_package = gettext_package + '-extra'
 bin_name = 'peregrine'
 user_directory_name = 'peregrine'
 
-# Peregrine's own extensions; the system's for Nautilus are loaded too,
-# from extensiondir.
+# Peregrine's private libraries and its own extensions; the system's
+# extensions for Nautilus are loaded too, from extensiondir.
+peregrine_libdir = join_paths(libdir, user_directory_name)
 peregrine_extensiondir = join_paths(
-  libdir,
-  user_directory_name,
+  peregrine_libdir,
   'extensions-' + nautilus_extension_major_version,
 )
 
@@ -277,6 +277,10 @@ subdirs = [
 ########################
 
 if get_option('docs')
+  # peregrine: the reference describes the installed library
+  if not get_option('extension_sdk')
+    error('Building the documentation (-Ddocs=true) requires -Dextension_sdk=true')
+  endif
   if not get_option('introspection')
     error(
       'Building the documentation (-Ddocs=true) requires -Dintrospection=true',

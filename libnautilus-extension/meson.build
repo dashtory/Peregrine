@@ -10,15 +10,20 @@ libnautilus_extension_headers = [
   'nautilus-menu.h',
 ]
 
-install_headers('nautilus-extension.h', subdir: 'nautilus')
-install_headers(
-  libnautilus_extension_headers,
-  subdir: join_paths('nautilus', 'libnautilus-extension'),
-)
+# peregrine: headers, GIR and pkg-config file only for building extensions;
+# otherwise the library is Peregrine's private copy, beside its extensions
+extension_sdk = get_option('extension_sdk')
+if extension_sdk
+  install_headers('nautilus-extension.h', subdir: 'nautilus')
+  install_headers(
+    libnautilus_extension_headers,
+    subdir: join_paths('nautilus', 'libnautilus-extension'),
+  )
+endif
 
 libnautilus_extension_enums = gnome.mkenums_simple(
   'nautilus-extension-enum-types',
-  install_header: true,
+  install_header: extension_sdk,  # peregrine
   install_dir: join_paths(includedir, 'nautilus', 'libnautilus-extension'),
   sources: ['nautilus-info-provider.h'],
 )
@@ -53,9 +58,10 @@ libnautilus_extension = shared_library(
   include_directories: nautilus_include_dirs,
   version: nautilus_extension_version,
   install: true,
+  install_dir: extension_sdk ? libdir : peregrine_libdir,  # peregrine
 )
 
-if get_option('introspection')
+if get_option('introspection') and extension_sdk  # peregrine
   nautilus_extension_gir = gnome.generate_gir(
     libnautilus_extension,
     export_packages: ['libnautilus-extension'],
@@ -76,20 +82,22 @@ nautilus_extension = declare_dependency(
   include_directories: nautilus_include_dirs,
 )
 
-pkgconfig.generate(
-  description: 'A library to create Nautilus view extensions',
-  filebase: 'libnautilus-extension-' + nautilus_extension_major_version,
-  libraries: [libnautilus_extension],
-  name: 'libnautilus-extension',
-  subdirs: ['nautilus'],
-  requires: [
-    'gio-2.0',
-    'glib-2.0',
-  ],
-  variables: [
-    'exec_prefix=${prefix}',
-    'extensiondir=${libdir}/nautilus/extensions-' + nautilus_extension_major_version,
-    'extensions_api_version=' + nautilus_extension_major_version,
-  ],
-  version: nautilus_version,  # peregrine: extensions check Nautilus's version
-)
+if extension_sdk  # peregrine
+  pkgconfig.generate(
+    description: 'A library to create Nautilus view extensions',
+    filebase: 'libnautilus-extension-' + nautilus_extension_major_version,
+    libraries: [libnautilus_extension],
+    name: 'libnautilus-extension',
+    subdirs: ['nautilus'],
+    requires: [
+      'gio-2.0',
+      'glib-2.0',
+    ],
+    variables: [
+      'exec_prefix=${prefix}',
+      'extensiondir=${libdir}/nautilus/extensions-' + nautilus_extension_major_version,
+      'extensions_api_version=' + nautilus_extension_major_version,
+    ],
+    version: nautilus_version,  # peregrine: extensions check Nautilus's version
+  )
+endif

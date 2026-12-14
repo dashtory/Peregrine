@@ -7,6 +7,13 @@ option(
   value: false,
   description: 'Build documentation for extension library',
 )
+# peregrine: the library stays private to Peregrine unless asked for
+option(
+  'extension_sdk',
+  type: 'boolean',
+  value: false,
+  description: 'Install the extension library for building extensions: in the library directory, with headers, GIR and pkg-config file',
+)
 option(
   'extensions',
   type: 'boolean',

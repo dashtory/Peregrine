@@ -346,6 +346,7 @@ nautilus = executable(
   'nautilus-main.c',
   dependencies: libnautilus_dep,
   install: true,
+  install_rpath: get_option('extension_sdk') ? '' : get_option('prefix') / peregrine_libdir,  # peregrine: the private extension library
 )
 
 executable(
