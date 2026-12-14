@@ -73,11 +73,25 @@ PeregrineSidebarItem  *peregrine_sidebar_model_find          (PeregrineSidebarMo
 
 gboolean peregrine_sidebar_model_shows_recent (void);
 
-PeregrineSidebarDriveKind  peregrine_sidebar_classify_drive       (gboolean                  is_network,
-                                                                   gboolean                  media_removable,
-                                                                   gboolean                  external);
-const char                *peregrine_sidebar_drive_kind_to_string (PeregrineSidebarDriveKind kind);
+PeregrineSidebarDriveKind  peregrine_sidebar_classify_drive       (gboolean                   is_network,
+                                                                   gboolean                   media_removable,
+                                                                   gboolean                   external);
+const char                *peregrine_sidebar_drive_kind_to_string (PeregrineSidebarDriveKind  kind);
 GPtrArray                 *peregrine_sidebar_get_drives           (void);
+GPtrArray                 *peregrine_sidebar_get_places           (void);
+PeregrineSidebarItem      *peregrine_sidebar_find_place           (GPtrArray                 *places,
+                                                                   GFile                     *location);
+PeregrineSidebarItem      *peregrine_sidebar_item_new_for_volume  (GVolume                   *volume);
+
+gboolean peregrine_sidebar_lists          (PeregrineSidebarDriveKind  drive_kind,
+                                           gboolean                   mounted,
+                                           gboolean                   removed,
+                                           const char * const        *hidden_kinds);
+gboolean peregrine_sidebar_kind_is_shown  (PeregrineSidebarItem      *item,
+                                           const char * const        *hidden_kinds);
+gboolean peregrine_sidebar_item_is_listed (PeregrineSidebarItem      *item,
+                                           const char * const        *hidden_items,
+                                           const char * const        *hidden_kinds);
 
 GPtrArray *peregrine_sidebar_get_system_folders      (void);
 gboolean   peregrine_sidebar_is_system_folder        (GFile *location);

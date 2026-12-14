@@ -267,6 +267,67 @@ peregrine_sidebar_drive_kind_to_string (PeregrineSidebarDriveKind kind)
     }
 }
 
+/**
+ * peregrine_sidebar_lists:
+ * @drive_kind: the item's kind of drive, or %PEREGRINE_SIDEBAR_DRIVE_NONE
+ * @mounted: whether a drive is mounted; %TRUE for anything else
+ * @removed: whether the user removed the item from the sidebar
+ * @hidden_kinds: (nullable): the kinds of drives turned off in Settings
+ *
+ * A drive is in Locations while it is mounted, its kind is on and the user
+ * has not removed it. The computer view lists every drive whatever this
+ * says.
+ *
+ * Returns: whether the sidebar lists the item.
+ */
+gboolean
+peregrine_sidebar_lists (PeregrineSidebarDriveKind drive_kind,
+                         gboolean                  mounted,
+                         gboolean                  removed,
+                         const char * const       *hidden_kinds)
+{
+    const char *kind = peregrine_sidebar_drive_kind_to_string (drive_kind);
+
+    if (removed || !mounted)
+    {
+        return FALSE;
+    }
+
+    return kind == NULL || hidden_kinds == NULL || !g_strv_contains (hidden_kinds, kind);
+}
+
+/**
+ * peregrine_sidebar_kind_is_shown:
+ *
+ * Returns: whether the kind of @item is on in Settings: always for items
+ *   that are not drives or accounts.
+ */
+gboolean
+peregrine_sidebar_kind_is_shown (PeregrineSidebarItem *item,
+                                 const char * const   *hidden_kinds)
+{
+    return peregrine_sidebar_lists (item->drive_kind, TRUE, FALSE, hidden_kinds);
+}
+
+/**
+ * peregrine_sidebar_item_is_listed:
+ * @hidden_items: the ids the user removed
+ * @hidden_kinds: the kinds of drives turned off
+ *
+ * Returns: whether the sidebar lists @item, by peregrine_sidebar_lists().
+ */
+gboolean
+peregrine_sidebar_item_is_listed (PeregrineSidebarItem *item,
+                                  const char * const   *hidden_items,
+                                  const char * const   *hidden_kinds)
+{
+    gboolean mounted = item->kind != PEREGRINE_SIDEBAR_ITEM_DRIVE || item->mount != NULL;
+
+    return peregrine_sidebar_lists (item->drive_kind, mounted,
+                                    hidden_items != NULL && g_strv_contains (hidden_items, item->id),
+                                    hidden_kinds);
+}
+
 static PeregrineSidebarDriveKind
 classify_volume (GVolume *volume)
 {
@@ -316,6 +377,37 @@ compare_by_label (gconstpointer a,
 }
 
 /**
+ * peregrine_sidebar_item_new_for_volume:
+ *
+ * Returns: (transfer full) (nullable): the drive item of @volume, mounted or
+ *   not; %NULL while its mount is shadowed, as upstream leaves it out.
+ */
+PeregrineSidebarItem *
+peregrine_sidebar_item_new_for_volume (GVolume *volume)
+{
+    g_autoptr (GMount) mount = g_volume_get_mount (volume);
+    g_autoptr (GIcon) icon = g_volume_get_symbolic_icon (volume);
+    g_autoptr (GFile) location = NULL;
+    g_autofree char *id = get_volume_id (volume);
+    g_autofree char *name = g_volume_get_name (volume);
+    PeregrineSidebarItem *item;
+
+    if (mount != NULL && g_mount_is_shadowed (mount))
+    {
+        return NULL;
+    }
+
+    location = (mount != NULL) ? g_mount_get_default_location (mount) : NULL;
+    item = item_new (PEREGRINE_SIDEBAR_SECTION_LOCATIONS, PEREGRINE_SIDEBAR_ITEM_DRIVE,
+                     id, name, icon, location);
+    item->drive_kind = classify_volume (volume);
+    item->volume = g_object_ref (volume);
+    item->mount = (mount != NULL) ? g_object_ref (mount) : NULL;
+
+    return item;
+}
+
+/**
  * peregrine_sidebar_get_drives:
  *
  * Lists volumes, with or without a mount, then mounts that have no volume
@@ -337,26 +429,12 @@ peregrine_sidebar_get_drives (void)
 
     for (GList *l = volumes; l != NULL; l = l->next)
     {
-        GVolume *volume = l->data;
-        g_autoptr (GMount) mount = g_volume_get_mount (volume);
-        g_autoptr (GIcon) icon = g_volume_get_symbolic_icon (volume);
-        g_autoptr (GFile) location = NULL;
-        g_autofree char *id = get_volume_id (volume);
-        g_autofree char *name = g_volume_get_name (volume);
-        PeregrineSidebarItem *item;
+        PeregrineSidebarItem *item = peregrine_sidebar_item_new_for_volume (l->data);
 
-        if (mount != NULL && g_mount_is_shadowed (mount))
+        if (item != NULL)
         {
-            continue;
+            g_ptr_array_add (drives, item);
         }
-
-        location = (mount != NULL) ? g_mount_get_default_location (mount) : NULL;
-        item = item_new (PEREGRINE_SIDEBAR_SECTION_LOCATIONS, PEREGRINE_SIDEBAR_ITEM_DRIVE,
-                         id, name, icon, location);
-        item->drive_kind = classify_volume (volume);
-        item->volume = g_object_ref (volume);
-        item->mount = (mount != NULL) ? g_object_ref (mount) : NULL;
-        g_ptr_array_add (drives, item);
     }
 
     for (GList *l = mounts; l != NULL; l = l->next)
@@ -563,6 +641,65 @@ add_cloud_accounts (PeregrineSidebarModel *self,
 
 #endif
 
+/**
+ * peregrine_sidebar_get_places:
+ *
+ * The drives of peregrine_sidebar_get_drives(), then the cloud accounts
+ * as the sidebar shows them, from the shared collector without following
+ * it: what it knows now.
+ *
+ * Returns: (transfer full) (element-type PeregrineSidebarItem): the
+ *   Locations items that can be removed one by one.
+ */
+GPtrArray *
+peregrine_sidebar_get_places (void)
+{
+    GPtrArray *places = peregrine_sidebar_get_drives ();
+#ifdef HAVE_CLOUDPROVIDERS
+    g_autoptr (CloudProvidersCollector) collector = cloud_providers_collector_dup_singleton ();
+
+    for (GList *l = cloud_providers_collector_get_providers (collector); l != NULL; l = l->next)
+    {
+        for (GList *ll = cloud_providers_provider_get_accounts (l->data); ll != NULL; ll = ll->next)
+        {
+            PeregrineSidebarItem *item = cloud_item_new (ll->data);
+
+            if (item != NULL)
+            {
+                g_ptr_array_add (places, item);
+            }
+        }
+    }
+#endif
+
+    return places;
+}
+
+/**
+ * peregrine_sidebar_find_place:
+ * @places: (element-type PeregrineSidebarItem): from
+ *   peregrine_sidebar_get_places()
+ *
+ * Returns: (transfer none) (nullable): the mounted drive or the account in
+ *   @places whose folder is @location.
+ */
+PeregrineSidebarItem *
+peregrine_sidebar_find_place (GPtrArray *places,
+                              GFile     *location)
+{
+    for (guint i = 0; i < places->len; i++)
+    {
+        PeregrineSidebarItem *item = places->pdata[i];
+
+        if (item->location != NULL && g_file_equal (item->location, location))
+        {
+            return item;
+        }
+    }
+
+    return NULL;
+}
+
 static void
 add_header (GPtrArray               *items,
             PeregrineSidebarSection  section,
@@ -599,8 +736,10 @@ rebuild (PeregrineSidebarModel *self)
                                       "trash", _("Trash"), trash_icon, trash));
 
     add_header (items, PEREGRINE_SIDEBAR_SECTION_FAVORITES, "header:favorites", P_ ("Favorites"));
-    bookmarks = g_list_copy_deep (nautilus_bookmark_list_get_all (self->bookmarks),
-                                  (GCopyFunc) g_object_ref, NULL);
+    bookmarks = (self->bookmarks != NULL) ?
+                g_list_copy_deep (nautilus_bookmark_list_get_all (self->bookmarks),
+                                  (GCopyFunc) g_object_ref, NULL) :
+                NULL;
     for (GList *l = bookmarks; l != NULL; l = l->next)
     {
         NautilusBookmark *bookmark = l->data;
@@ -714,8 +853,11 @@ peregrine_sidebar_model_new (NautilusBookmarkList *bookmarks)
         "drive-connected", "drive-disconnected", "drive-changed",
     };
 
-    self->bookmarks = g_object_ref (bookmarks);
-    g_signal_connect_object (bookmarks, "changed", G_CALLBACK (queue_rebuild), self, G_CONNECT_SWAPPED);
+    if (bookmarks != NULL)
+    {
+        self->bookmarks = g_object_ref (bookmarks);
+        g_signal_connect_object (bookmarks, "changed", G_CALLBACK (queue_rebuild), self, G_CONNECT_SWAPPED);
+    }
 
     self->volume_monitor = g_volume_monitor_get ();
     for (guint i = 0; i < G_N_ELEMENTS (volume_signals); i++)

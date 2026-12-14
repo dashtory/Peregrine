@@ -27,6 +27,7 @@ G_DECLARE_FINAL_TYPE (PeregrineComputerDirectory, peregrine_computer_directory,
 const char *peregrine_computer_get_name        (void);
 char       *peregrine_computer_get_system_name (void);
 
-void peregrine_computer_directory_add_for_test (GFile *location);
+void peregrine_computer_directory_add_for_test        (GFile   *location);
+void peregrine_computer_directory_add_volume_for_test (GVolume *volume);
 
 G_END_DECLS

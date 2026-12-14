@@ -14,6 +14,7 @@
 #include "nautilus-image.h"
 #include "nautilus-ui-utilities.h"
 #include "nautilus-view-item.h"
+#include "peregrine/peregrine-volume-file.h"
 
 #define SPINNER_DELAY_MS 200
 
@@ -187,7 +188,8 @@ update_icon (NautilusNameCell *self)
         nautilus_image_set_source (NAUTILUS_IMAGE (self->icon), location);
     }
 
-    if (nautilus_file_is_hidden_file (file))
+    if (nautilus_file_is_hidden_file (file) ||
+        peregrine_is_unmounted_volume (file)) /* peregrine: dimmed until mounted */
     {
         gtk_widget_add_css_class (self->icon, "hidden-file");
     }

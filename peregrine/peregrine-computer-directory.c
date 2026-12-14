@@ -22,6 +22,7 @@
 #include "nautilus-scheme.h"
 
 #include "peregrine-sidebar-model.h"
+#include "peregrine-volume-file.h"
 
 /* Files that live elsewhere (the system disk, mount roots, cloud folders,
  * Network), as upstream's starred directory lists starred files, and
@@ -38,7 +39,9 @@ struct _PeregrineComputerDirectory
     GList *monitor_list;
 
     gboolean loaded;
-    GVolumeMonitor *volume_monitor;
+    /* The sidebar's items, which follow the drives and the cloud accounts:
+     * the view lists the same ones, pinned or not. */
+    PeregrineSidebarModel *places;
     guint refresh_id;
 };
 
@@ -55,6 +58,7 @@ typedef struct
 } ComputerCallback;
 
 static GList *test_locations;
+static GList *test_volumes;
 
 G_DEFINE_FINAL_TYPE_WITH_CODE (PeregrineComputerDirectory, peregrine_computer_directory,
                                NAUTILUS_TYPE_DIRECTORY,
@@ -176,30 +180,63 @@ network_file_new (void)
                            SCHEME_NETWORK_VIEW ":///");
 }
 
+/* A mounted drive or an account by its folder, an unmounted volume by a
+ * file that mounts it. Two mounts can share a location (a bind mount): it
+ * is listed once. */
 static GList *
-list_files (void)
+prepend_place (PeregrineComputerDirectory *self,
+               GList                      *files,
+               PeregrineSidebarItem       *item)
 {
-    g_autoptr (GPtrArray) drives = peregrine_sidebar_get_drives ();
+    GFile *location = peregrine_sidebar_item_get_location (item);
+    NautilusFile *file;
+
+    if (location != NULL)
+    {
+        file = nautilus_file_get (location);
+    }
+    else if (peregrine_sidebar_item_get_volume (item) != NULL)
+    {
+        file = peregrine_volume_file_get (NAUTILUS_DIRECTORY (self), item);
+    }
+    else
+    {
+        return files;
+    }
+
+    if (g_list_find (files, file) != NULL)
+    {
+        nautilus_file_unref (file);
+        return files;
+    }
+
+    return g_list_prepend (files, file);
+}
+
+/* The system disk, every drive in the sidebar's order (mounted or not,
+ * removed from the sidebar or not), the cloud accounts, then Network. */
+static GList *
+list_files (PeregrineComputerDirectory *self)
+{
+    GListModel *items = peregrine_sidebar_model_get_items (self->places);
     GList *files = NULL;
 
     files = g_list_prepend (files, system_file_new ());
-    for (guint i = 0; i < drives->len; i++)
+    for (guint i = 0; i < g_list_model_get_n_items (items); i++)
     {
-        GFile *location = peregrine_sidebar_item_get_location (drives->pdata[i]);
-        NautilusFile *file;
+        g_autoptr (PeregrineSidebarItem) item = g_list_model_get_item (items, i);
+        PeregrineSidebarItemKind kind = peregrine_sidebar_item_get_kind (item);
 
-        if (location == NULL)
+        if (kind == PEREGRINE_SIDEBAR_ITEM_DRIVE || kind == PEREGRINE_SIDEBAR_ITEM_CLOUD)
         {
-            continue;
+            files = prepend_place (self, files, item);
         }
+    }
+    for (GList *l = test_volumes; l != NULL; l = l->next)
+    {
+        g_autoptr (PeregrineSidebarItem) item = peregrine_sidebar_item_new_for_volume (l->data);
 
-        file = nautilus_file_get (location);
-        if (g_list_find (files, file) != NULL)
-        {
-            nautilus_file_unref (file);
-            continue;
-        }
-        files = g_list_prepend (files, file);
+        files = prepend_place (self, files, item);
     }
     for (GList *l = test_locations; l != NULL; l = l->next)
     {
@@ -297,7 +334,7 @@ on_file_ready (NautilusFile *file,
 static void
 refresh (PeregrineComputerDirectory *self)
 {
-    g_autolist (NautilusFile) files = list_files ();
+    g_autolist (NautilusFile) files = list_files (self);
     g_autolist (NautilusFile) added = NULL;
     g_autolist (NautilusFile) removed = NULL;
     g_autoptr (GList) newly_pending = NULL;
@@ -584,10 +621,10 @@ peregrine_computer_directory_dispose (GObject *object)
     PeregrineComputerDirectory *self = PEREGRINE_COMPUTER_DIRECTORY (object);
 
     g_clear_handle_id (&self->refresh_id, g_source_remove);
-    if (self->volume_monitor != NULL)
+    if (self->places != NULL)
     {
-        g_signal_handlers_disconnect_by_data (self->volume_monitor, self);
-        g_clear_object (&self->volume_monitor);
+        g_signal_handlers_disconnect_by_data (peregrine_sidebar_model_get_items (self->places), self);
+        g_clear_object (&self->places);
     }
 
     for (GList *l = self->monitor_list; l != NULL; l = l->next)
@@ -636,17 +673,9 @@ peregrine_computer_directory_class_init (PeregrineComputerDirectoryClass *klass)
 static void
 peregrine_computer_directory_init (PeregrineComputerDirectory *self)
 {
-    const char *mount_signals[] =
-    {
-        "mount-added", "mount-removed", "mount-changed",
-        "volume-added", "volume-removed", "volume-changed",
-    };
-
-    self->volume_monitor = g_volume_monitor_get ();
-    for (guint i = 0; i < G_N_ELEMENTS (mount_signals); i++)
-    {
-        g_signal_connect_swapped (self->volume_monitor, mount_signals[i], G_CALLBACK (queue_refresh), self);
-    }
+    self->places = peregrine_sidebar_model_new (NULL);
+    g_signal_connect_swapped (peregrine_sidebar_model_get_items (self->places), "items-changed",
+                              G_CALLBACK (queue_refresh), self);
 }
 
 /**
@@ -660,4 +689,16 @@ void
 peregrine_computer_directory_add_for_test (GFile *location)
 {
     test_locations = g_list_append (test_locations, g_object_ref (location));
+}
+
+/**
+ * peregrine_computer_directory_add_volume_for_test:
+ * @volume: a volume to list as if the volume monitor had it
+ *
+ * Takes effect at the next refresh, or when the folder is first looked at.
+ */
+void
+peregrine_computer_directory_add_volume_for_test (GVolume *volume)
+{
+    test_volumes = g_list_append (test_volumes, g_object_ref (volume));
 }

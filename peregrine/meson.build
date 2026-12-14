@@ -14,6 +14,7 @@ peregrine_resources = gnome.compile_resources(
 
 peregrine_sources = files(
   'peregrine-add-to-sidebar.c',
+  'peregrine-volume-file.c',
   'peregrine-add-to-sidebar.h',
   'peregrine-computer-directory.c',
   'peregrine-computer-directory.h',

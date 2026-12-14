@@ -146,7 +146,6 @@ filter_item (gpointer object,
 {
     PeregrineSidebar *self = user_data;
     PeregrineSidebarItem *item = object;
-    const char *drive_kind;
 
     if (peregrine_sidebar_item_get_kind (item) == PEREGRINE_SIDEBAR_ITEM_HEADER)
     {
@@ -158,17 +157,16 @@ filter_item (gpointer object,
         return FALSE;
     }
 
-    if (g_strv_contains ((const char * const *) self->hidden_items,
-                         peregrine_sidebar_item_get_id (item)) ||
-        is_collapsed (self, peregrine_sidebar_item_get_section (item)))
+    if (is_collapsed (self, peregrine_sidebar_item_get_section (item)))
     {
         return FALSE;
     }
 
-    drive_kind = peregrine_sidebar_drive_kind_to_string (peregrine_sidebar_item_get_drive_kind (item));
-
-    return drive_kind == NULL ||
-           !g_strv_contains ((const char * const *) self->hidden_drive_kinds, drive_kind);
+    /* Unmounted volumes, removed items and kinds turned off are left to the
+     * computer view and Other Drives. */
+    return peregrine_sidebar_item_is_listed (item,
+                                             (const char * const *) self->hidden_items,
+                                             (const char * const *) self->hidden_drive_kinds);
 }
 
 static PeregrineSidebarItem *

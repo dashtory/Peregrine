@@ -335,6 +335,25 @@ test_add_to_sidebar (void)
     test_clear_tmp_dir ();
 }
 
+/* The rule for Locations: mounted, kind on, not removed. The computer view
+ * lists the rest. */
+static void
+test_lists (void)
+{
+    const char *kinds[] = { "internal", NULL };
+
+    g_assert_true (peregrine_sidebar_lists (PEREGRINE_SIDEBAR_DRIVE_EXTERNAL, TRUE, FALSE, kinds));
+    g_assert_false (peregrine_sidebar_lists (PEREGRINE_SIDEBAR_DRIVE_EXTERNAL, FALSE, FALSE, kinds));
+    g_assert_false (peregrine_sidebar_lists (PEREGRINE_SIDEBAR_DRIVE_EXTERNAL, TRUE, TRUE, kinds));
+    g_assert_false (peregrine_sidebar_lists (PEREGRINE_SIDEBAR_DRIVE_INTERNAL, TRUE, FALSE, kinds));
+    g_assert_true (peregrine_sidebar_lists (PEREGRINE_SIDEBAR_DRIVE_INTERNAL, TRUE, FALSE, NULL));
+    g_assert_true (peregrine_sidebar_lists (PEREGRINE_SIDEBAR_DRIVE_CLOUD, TRUE, FALSE, kinds));
+    g_assert_true (peregrine_sidebar_lists (PEREGRINE_SIDEBAR_DRIVE_SERVER, TRUE, FALSE, kinds));
+    /* Not drives: only removing takes them out. */
+    g_assert_true (peregrine_sidebar_lists (PEREGRINE_SIDEBAR_DRIVE_NONE, TRUE, FALSE, kinds));
+    g_assert_false (peregrine_sidebar_lists (PEREGRINE_SIDEBAR_DRIVE_NONE, TRUE, TRUE, kinds));
+}
+
 int
 main (int   argc,
       char *argv[])
@@ -349,6 +368,7 @@ main (int   argc,
     g_test_add_func ("/peregrine/sidebar-model/system-folders", test_system_folders);
     g_test_add_func ("/peregrine/sidebar-model/forget-hidden-bookmarks", test_forget_hidden_bookmarks);
     g_test_add_func ("/peregrine/sidebar-model/add-to-sidebar", test_add_to_sidebar);
+    g_test_add_func ("/peregrine/sidebar-model/lists", test_lists);
 
     return g_test_run ();
 }

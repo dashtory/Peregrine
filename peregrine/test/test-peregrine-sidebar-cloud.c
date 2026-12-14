@@ -17,6 +17,8 @@
 
 #include <nautilus-application.h>
 #include <nautilus-bookmark-list.h>
+#include <nautilus-directory.h>
+#include <nautilus-file.h>
 #include <nautilus-file-utilities.h>
 #include <nautilus-global-preferences.h>
 #include <nautilus-resources.h>
@@ -24,6 +26,8 @@
 #include <nautilus-window-slot.h>
 
 #include "peregrine/peregrine.h"
+#include "peregrine/peregrine-add-to-sidebar.h"
+#include "peregrine/peregrine-computer-directory.h"
 #include "peregrine/peregrine-preferences.h"
 #include "peregrine/peregrine-sidebar.h"
 
@@ -449,6 +453,41 @@ test_hide (Fixture       *fixture,
     g_assert_nonnull (find_row (fixture, "network"));
 }
 
+/* An account removed from the sidebar stays in the computer view, where
+ * "Pin to Sidebar" brings it back without a bookmark. With Cloud Storage
+ * off it is a plain folder there, which makes a bookmark. */
+static void
+test_computer_view (Fixture       *fixture,
+                    gconstpointer  user_data)
+{
+    GSettings *settings = peregrine_preferences_get ();
+    g_autoptr (NautilusDirectory) directory = nautilus_directory_get_by_uri (PEREGRINE_COMPUTER_VIEW_URI);
+    g_autoptr (GFile) location = g_file_new_for_path (fixture->path);
+    g_autoptr (NautilusFile) file = nautilus_file_get (location);
+    g_autoptr (GList) selection = g_list_prepend (NULL, file);
+    const char *hidden_kinds[] = { "cloud", NULL };
+
+    add_account (fixture, "Account8", "Fake Cloud", fixture->path);
+    WAIT_FOR (find_row (fixture, fixture->id) != NULL);
+    WAIT_FOR (nautilus_directory_contains_file (directory, file));
+    g_assert_false (peregrine_add_to_sidebar_possible (fixture->bookmarks, selection));
+
+    gtk_widget_activate_action (GTK_WIDGET (fixture->sidebar), "peregrine-sidebar.remove", "s", fixture->id);
+    WAIT_FOR (find_row (fixture, fixture->id) == NULL);
+    settle ();
+    g_assert_true (nautilus_directory_contains_file (directory, file));
+    g_assert_true (peregrine_add_to_sidebar_possible (fixture->bookmarks, selection));
+
+    peregrine_add_to_sidebar (fixture->bookmarks, selection);
+    WAIT_FOR (find_row (fixture, fixture->id) != NULL);
+    g_assert_false (nautilus_bookmark_list_contains (fixture->bookmarks, location));
+    g_assert_false (peregrine_add_to_sidebar_possible (fixture->bookmarks, selection));
+
+    g_settings_set_strv (settings, PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_DRIVE_KINDS, hidden_kinds);
+    WAIT_FOR (find_row (fixture, fixture->id) == NULL);
+    g_assert_true (peregrine_add_to_sidebar_possible (fixture->bookmarks, selection));
+}
+
 /* The fake provider's registration file, in a data dir of its own. Must
  * run before anything reads the system data dirs: GLib caches them. */
 static void
@@ -554,6 +593,8 @@ main (int   argc,
                 fixture_set_up, test_menu, fixture_tear_down);
     g_test_add ("/peregrine/sidebar-cloud/hide", Fixture, NULL,
                 fixture_set_up, test_hide, fixture_tear_down);
+    g_test_add ("/peregrine/sidebar-cloud/computer-view", Fixture, NULL,
+                fixture_set_up, test_computer_view, fixture_tear_down);
 
     return g_test_run ();
 }

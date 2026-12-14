@@ -32,6 +32,7 @@
 
 #include "peregrine-preferences.h"
 #include "peregrine-sidebar-model.h"
+#include "peregrine-volume-file.h"
 
 /* Whether the sidebar lists @location now: Home or a bookmark, not removed. */
 static gboolean
@@ -50,6 +51,62 @@ is_in_sidebar (NautilusBookmarkList *bookmarks,
     return !g_strv_contains (hidden, id);
 }
 
+typedef struct
+{
+    GStrv hidden;
+    GStrv hidden_kinds;
+    /* The drives and accounts, made on first need: most selections hold
+     * plain folders only. */
+    GPtrArray *places;
+} Lookup;
+
+static void
+lookup_clear (Lookup *lookup)
+{
+    g_strfreev (lookup->hidden);
+    g_strfreev (lookup->hidden_kinds);
+    g_clear_pointer (&lookup->places, g_ptr_array_unref);
+}
+
+G_DEFINE_AUTO_CLEANUP_CLEAR_FUNC (Lookup, lookup_clear)
+
+static void
+lookup_init (Lookup *lookup)
+{
+    GSettings *settings = peregrine_preferences_get ();
+
+    lookup->hidden = g_settings_get_strv (settings, PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_ITEMS);
+    lookup->hidden_kinds = g_settings_get_strv (settings, PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_DRIVE_KINDS);
+    lookup->places = NULL;
+}
+
+/* The drive or account that @file stands for in Locations, if its kind is
+ * on; NULL for a folder that is added as a bookmark. */
+static PeregrineSidebarItem *
+find_place (Lookup       *lookup,
+            NautilusFile *file)
+{
+    PeregrineSidebarItem *item = peregrine_volume_file_get_item (file);
+
+    if (item == NULL && nautilus_file_is_directory (file))
+    {
+        g_autoptr (GFile) location = nautilus_file_get_location (file);
+
+        if (lookup->places == NULL)
+        {
+            lookup->places = peregrine_sidebar_get_places ();
+        }
+        item = peregrine_sidebar_find_place (lookup->places, location);
+    }
+
+    if (item != NULL && !peregrine_sidebar_kind_is_shown (item, (const char * const *) lookup->hidden_kinds))
+    {
+        return NULL;
+    }
+
+    return item;
+}
+
 /**
  * peregrine_add_to_sidebar_possible:
  * @files: (element-type NautilusFile): the selection
@@ -63,8 +120,7 @@ gboolean
 peregrine_add_to_sidebar_possible (NautilusBookmarkList *bookmarks,
                                    GList                *files)
 {
-    g_auto (GStrv) hidden = g_settings_get_strv (peregrine_preferences_get (),
-                                                 PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_ITEMS);
+    g_auto (Lookup) lookup = { 0 };
     gboolean missing = FALSE;
 
     if (files == NULL || bookmarks == NULL)
@@ -72,10 +128,20 @@ peregrine_add_to_sidebar_possible (NautilusBookmarkList *bookmarks,
         return FALSE;
     }
 
+    lookup_init (&lookup);
     for (GList *l = files; l != NULL; l = l->next)
     {
         NautilusFile *file = l->data;
+        PeregrineSidebarItem *place = find_place (&lookup, file);
         g_autoptr (GFile) location = NULL;
+
+        if (place != NULL)
+        {
+            missing = missing ||
+                      g_strv_contains ((const char * const *) lookup.hidden,
+                                       peregrine_sidebar_item_get_id (place));
+            continue;
+        }
 
         if (!nautilus_file_is_directory (file) || nautilus_file_is_in_trash (file))
         {
@@ -83,7 +149,7 @@ peregrine_add_to_sidebar_possible (NautilusBookmarkList *bookmarks,
         }
 
         location = nautilus_file_get_location (file);
-        if (!is_in_sidebar (bookmarks, location, (const char * const *) hidden))
+        if (!is_in_sidebar (bookmarks, location, (const char * const *) lookup.hidden))
         {
             missing = TRUE;
         }
@@ -105,11 +171,24 @@ void
 peregrine_add_to_sidebar (NautilusBookmarkList *bookmarks,
                           GList                *files)
 {
+    g_auto (Lookup) lookup = { 0 };
+
+    lookup_init (&lookup);
     for (GList *l = files; l != NULL; l = l->next)
     {
-        g_autoptr (GFile) location = nautilus_file_get_location (l->data);
-        g_autofree char *id = peregrine_sidebar_get_folder_id (location);
+        PeregrineSidebarItem *place = find_place (&lookup, l->data);
+        g_autoptr (GFile) location = NULL;
+        g_autofree char *id = NULL;
 
+        if (place != NULL)
+        {
+            peregrine_preferences_set_in_strv (PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_ITEMS,
+                                               peregrine_sidebar_item_get_id (place), FALSE);
+            continue;
+        }
+
+        location = nautilus_file_get_location (l->data);
+        id = peregrine_sidebar_get_folder_id (location);
         if (!nautilus_is_home_directory (location) &&
             !nautilus_bookmark_list_contains (bookmarks, location))
         {
@@ -185,6 +264,9 @@ peregrine_add_to_sidebar_enabled (NautilusFilesView *view,
         g_signal_connect_object (bookmarks, "changed", G_CALLBACK (refresh), view, G_CONNECT_SWAPPED);
         g_signal_connect_object (peregrine_preferences_get (),
                                  "changed::" PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_ITEMS,
+                                 G_CALLBACK (refresh), view, G_CONNECT_SWAPPED);
+        g_signal_connect_object (peregrine_preferences_get (),
+                                 "changed::" PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_DRIVE_KINDS,
                                  G_CALLBACK (refresh), view, G_CONNECT_SWAPPED);
     }
 
