@@ -8,6 +8,7 @@
 
 #include "peregrine-list-stripes.h"
 
+#include "nautilus-grid-cell.h"
 #define FILL_STATE_KEY "peregrine-stripes-fill"
 /* Keep in step with the odd row rule in peregrine.css. */
 #define STRIPE_COLOR "color-mix(in srgb, currentColor 5%, transparent)"
@@ -28,6 +29,8 @@ typedef struct
     char *style_class;
     char *css;
     guint idle_id;
+    /* The view's selection, for joining adjacent selected rows. */
+    GtkSelectionModel *selection;
 } FillState;
 
 /* The row widget around @cell when @cell sits in a GtkColumnView, which is
@@ -71,6 +74,90 @@ get_row_position (GtkWidget *widget)
     }
 
     return GTK_INVALID_LIST_POSITION;
+}
+
+static void
+set_class (GtkWidget  *widget,
+           const char *style_class,
+           gboolean    present)
+{
+    if (present)
+    {
+        gtk_widget_add_css_class (widget, style_class);
+    }
+    else
+    {
+        gtk_widget_remove_css_class (widget, style_class);
+    }
+}
+
+/* Adjacent selected rows make one block: a selected row whose neighbour is
+ * selected too loses its rounding on that side. Rows a dragged selection
+ * rectangle shows as selected count as selected. */
+static void
+update_joins (GtkWidget         *row,
+              GtkSelectionModel *selection,
+              guint              position)
+{
+    guint n_items = (selection != NULL) ? g_list_model_get_n_items (G_LIST_MODEL (selection)) : 0;
+    gboolean selected = position < n_items && gtk_selection_model_is_selected (selection, position);
+
+    set_class (row, PEREGRINE_ROW_JOINS_ABOVE_CLASS,
+               selected && position > 0 && gtk_selection_model_is_selected (selection, position - 1));
+    set_class (row, PEREGRINE_ROW_JOINS_BELOW_CLASS,
+               selected && position + 1 < n_items && gtk_selection_model_is_selected (selection, position + 1));
+}
+
+static void
+update_all_joins (FillState *state)
+{
+    for (GtkWidget *row = gtk_widget_get_first_child (state->list);
+         row != NULL;
+         row = gtk_widget_get_next_sibling (row))
+    {
+        guint position;
+
+        if (g_strcmp0 (gtk_widget_get_css_name (row), "row") != 0)
+        {
+            continue;
+        }
+
+        position = get_row_position (row);
+        if (position != GTK_INVALID_LIST_POSITION)
+        {
+            update_joins (row, state->selection, position);
+        }
+    }
+}
+
+/* The view sets a new model when it loads another folder. */
+static void
+track_selection (FillState *state)
+{
+    GtkSelectionModel *selection = gtk_column_view_get_model (GTK_COLUMN_VIEW (state->column_view));
+
+    if (selection == state->selection)
+    {
+        return;
+    }
+
+    if (state->selection != NULL)
+    {
+        g_signal_handlers_disconnect_by_data (state->selection, state);
+        g_clear_object (&state->selection);
+    }
+
+    if (selection != NULL)
+    {
+        state->selection = g_object_ref (selection);
+        /* After the list has updated the rows' :selected state. */
+        g_signal_connect_data (selection, "selection-changed", G_CALLBACK (update_all_joins), state,
+                               NULL, G_CONNECT_SWAPPED | G_CONNECT_AFTER);
+        g_signal_connect_data (selection, "items-changed", G_CALLBACK (update_all_joins), state,
+                               NULL, G_CONNECT_SWAPPED | G_CONNECT_AFTER);
+    }
+
+    update_all_joins (state);
 }
 
 /* One striped band of the fill, shaped like a row: a rounded rectangle put
@@ -245,6 +332,12 @@ fill_state_free (gpointer data)
     FillState *state = data;
 
     g_clear_handle_id (&state->idle_id, g_source_remove);
+    g_signal_handlers_disconnect_by_data (state->column_view, state);
+    if (state->selection != NULL)
+    {
+        g_signal_handlers_disconnect_by_data (state->selection, state);
+        g_object_unref (state->selection);
+    }
     g_signal_handlers_disconnect_by_data (state->vadjustment, state);
     g_signal_handlers_disconnect_by_data (state->hadjustment, state);
     g_object_unref (state->vadjustment);
@@ -292,6 +385,9 @@ track_fill (GtkWidget *row)
     g_signal_connect_swapped (vadjustment, "changed", G_CALLBACK (schedule_fill), state);
     g_signal_connect_swapped (hadjustment, "changed", G_CALLBACK (schedule_fill), state);
     schedule_fill (state);
+
+    g_signal_connect_swapped (column_view, "notify::model", G_CALLBACK (track_selection), state);
+    track_selection (state);
 }
 
 static void
@@ -308,13 +404,29 @@ update_row (NautilusViewCell *cell)
     track_fill (row);
 
     /* Every cell of the row lands here; setting the class is idempotent. */
-    if (position % 2 == 1)
+    set_class (row, PEREGRINE_ROW_ODD_CLASS, position % 2 == 1);
+    update_joins (row,
+                  gtk_column_view_get_model (GTK_COLUMN_VIEW (gtk_widget_get_parent (gtk_widget_get_parent (row)))),
+                  position);
+}
+
+/* A selected item's name sits on a pill that hugs the text
+ * (peregrine.css): the name's label, first in the labels box, takes only its
+ * text's width instead of the cell's. */
+static void
+hug_grid_name (NautilusViewCell *cell)
+{
+    for (GtkWidget *child = gtk_widget_get_first_child (GTK_WIDGET (cell));
+         child != NULL;
+         child = gtk_widget_get_next_sibling (child))
     {
-        gtk_widget_add_css_class (row, PEREGRINE_ROW_ODD_CLASS);
-    }
-    else
-    {
-        gtk_widget_remove_css_class (row, PEREGRINE_ROW_ODD_CLASS);
+        GtkWidget *label = gtk_widget_get_first_child (child);
+
+        if (gtk_widget_has_css_class (child, "icon-ui-labels-box") && GTK_IS_LABEL (label))
+        {
+            gtk_widget_set_halign (label, GTK_ALIGN_CENTER);
+            return;
+        }
     }
 }
 
@@ -335,6 +447,11 @@ update_row (NautilusViewCell *cell)
 void
 peregrine_list_stripes_track_cell (NautilusViewCell *cell)
 {
+    if (NAUTILUS_IS_GRID_CELL (cell))
+    {
+        hug_grid_name (cell);
+    }
+
     g_signal_connect (cell, "notify::position", G_CALLBACK (update_row), NULL);
     g_signal_connect (cell, "map", G_CALLBACK (update_row), NULL);
 }
