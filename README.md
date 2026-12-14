@@ -264,4 +264,6 @@ source file names its license and copyright holders.
 
 The screenshots in this README show Peregrine on a desktop with the
 [Yaru](https://github.com/ubuntu/yaru) icon theme (CC BY-SA 4.0) and the
-Ubuntu Sans font; the files in them are generated for the purpose.
+Ubuntu Sans font. The photographs in them are from Unsplash, under the
+Unsplash License; [data/screenshots](data/screenshots/README.md) names
+their authors.
