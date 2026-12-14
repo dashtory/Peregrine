@@ -48,6 +48,13 @@ option(
   deprecated: {'true': 'enabled', 'false': 'disabled'},
   description: 'Enable the cloudproviders support',
 )
+# peregrine: Nautilus's packages install this file
+option(
+  'file_manager_service',
+  type: 'boolean',
+  value: false,
+  description: 'Install a D-Bus service file that starts Peregrine for org.freedesktop.FileManager1',
+)
 option(
   'systemd',
   type: 'feature',

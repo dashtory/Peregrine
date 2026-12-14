@@ -94,12 +94,16 @@ configure_file(
   install_dir: servicedir,
 )
 
-configure_file(
-  input: 'org.freedesktop.FileManager1.service.in',
-  output: 'org.freedesktop.FileManager1.service',
-  configuration: service_conf,
-  install_dir: servicedir,
-)
+# peregrine: only on request; a running Peregrine still takes the name when
+# no other file manager holds it
+if get_option('file_manager_service')
+  configure_file(
+    input: 'org.freedesktop.FileManager1.service.in',
+    output: 'org.freedesktop.FileManager1.service',
+    configuration: service_conf,
+    install_dir: servicedir,
+  )
+endif
 
 if systemd_dep.found()
   configure_file(
