@@ -48,6 +48,18 @@ show_scrolled_window (GtkWindow **window)
     return GTK_SCROLLED_WINDOW (scrolled_window);
 }
 
+static gboolean
+count_frame (GtkWidget     *widget,
+             GdkFrameClock *clock,
+             gpointer       user_data)
+{
+    guint *frames = user_data;
+
+    (*frames)++;
+
+    return G_SOURCE_CONTINUE;
+}
+
 /* Lets frames pass until @adjustment has stayed put for a while; notes
  * whether it was ever strictly between @from and @to. */
 static gboolean
@@ -203,6 +215,8 @@ test_reverse_at_edge (void)
     double bottom = CONTENT - PAGE;
     g_autoptr (GtkWidget) empty = NULL;
     gint64 start;
+    guint frames;
+    guint tick_id;
 
     set_gtk_animations (TRUE);
     peregrine_smooth_scroll_attach (scrolled_window);
@@ -221,14 +235,19 @@ test_reverse_at_edge (void)
         g_assert_cmpfloat (gtk_adjustment_get_value (adjustment), ==, edge);
 
         g_assert_true (peregrine_smooth_scroll_wheel (scrolled_window, 0, -outwards));
+        frames = 0;
+        tick_id = gtk_widget_add_tick_callback (GTK_WIDGET (window), count_frame, &frames, NULL);
         start = g_get_monotonic_time ();
         while (gtk_adjustment_get_value (adjustment) == edge &&
-               g_get_monotonic_time () - start < 1000 * 1000)
+               g_get_monotonic_time () - start < 5 * 1000 * 1000)
         {
             g_main_context_iteration (NULL, TRUE);
         }
-        /* Within the first frames. */
-        g_assert_cmpint (g_get_monotonic_time () - start, <, 100 * 1000);
+        gtk_widget_remove_tick_callback (GTK_WIDGET (window), tick_id);
+        /* Within the first frames, counted on the window's own clock: a
+         * covered window gets fewer of them, not slower motion in each. */
+        g_assert_cmpfloat (gtk_adjustment_get_value (adjustment), !=, edge);
+        g_assert_cmpuint (frames, <=, 3);
         settle (adjustment, edge, edge);
         g_assert_cmpfloat (fabs (gtk_adjustment_get_value (adjustment) - edge), >, 10);
     }
