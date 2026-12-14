@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
+<!-- SPDX-FileCopyrightText: 2026 Peregrine contributors -->
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="-64 -155.5 1320 1320" fill="none">
+  <defs>
+    <linearGradient id="gradient_1" gradientUnits="userSpaceOnUse" x1="-61" y1="-14" x2="-63" y2="335">
+      <stop offset="0" stop-color="#BCC7D5" />
+      <stop offset="1" stop-color="#A4B0C0" />
+    </linearGradient>
+    <filter color-interpolation-filters="sRGB" x="-1129.4" y="-968.5" width="1131.4" height="970.5" id="filter_2">
+      <feFlood flood-opacity="0" result="BackgroundImageFix_1" />
+      <feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0" in="SourceAlpha" />
+      <feOffset dx="0" dy="4" />
+      <feGaussianBlur stdDeviation="2" />
+      <feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.251 0" />
+      <feBlend mode="normal" in2="BackgroundImageFix_1" result="Shadow_2" />
+      <feBlend mode="normal" in="SourceGraphic" in2="Shadow_2" result="Shape_3" />
+    </filter>
+    <filter color-interpolation-filters="sRGB" x="-996" y="-107" width="998" height="109" id="filter_3">
+      <feFlood flood-opacity="0" result="BackgroundImageFix_1" />
+      <feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix_1" result="Shape_2" />
+      <feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0" in="SourceAlpha" result="HardAlpha_3" />
+      <feOffset dx="0" dy="3" />
+      <feGaussianBlur stdDeviation="3.5" />
+      <feComposite operator="arithmetic" k2="-1" k3="1" in2="HardAlpha_3" />
+      <feColorMatrix type="matrix" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.89 0" />
+      <feBlend mode="normal" in2="Shape_2" result="InnerShadow_4" />
+    </filter>
+    <linearGradient id="gradient_4" gradientUnits="userSpaceOnUse" x1="590" y1="0" x2="590" y2="806">
+      <stop offset="0" stop-color="#EDF1F6" />
+      <stop offset="1" stop-color="#C3CCD8" />
+    </linearGradient>
+    <filter color-interpolation-filters="sRGB" x="-1178" y="-804" width="1180" height="806" id="filter_5">
+      <feFlood flood-opacity="0" result="BackgroundImageFix_1" />
+      <feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix_1" result="Shape_2" />
+      <feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0" in="SourceAlpha" result="HardAlpha_3" />
+      <feOffset dx="0" dy="6" />
+      <feGaussianBlur stdDeviation="3" />
+      <feComposite operator="arithmetic" k2="-1" k3="1" in2="HardAlpha_3" />
+      <feColorMatrix type="matrix" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.2 0" />
+      <feBlend mode="normal" in2="Shape_2" result="InnerShadow_4" />
+      <feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0" in="SourceAlpha" result="HardAlpha_5" />
+      <feOffset dx="0" dy="1" />
+      <feGaussianBlur stdDeviation="1" />
+      <feComposite operator="arithmetic" k2="-1" k3="1" in2="HardAlpha_5" />
+      <feColorMatrix type="matrix" values="0 0 0 0 0.439 0 0 0 0 0.467 0 0 0 0 0.49 0 0 0 1 0" />
+      <feBlend mode="normal" in2="InnerShadow_4" result="InnerShadow_6" />
+      <feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0" in="SourceAlpha" result="HardAlpha_7" />
+      <feOffset dx="0" dy="-4" />
+      <feGaussianBlur stdDeviation="1.5" />
+      <feComposite operator="arithmetic" k2="-1" k3="1" in2="HardAlpha_7" />
+      <feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.259 0" />
+      <feBlend mode="normal" in2="InnerShadow_6" result="InnerShadow_8" />
+    </filter>
+    <filter color-interpolation-filters="sRGB" x="-698" y="-398" width="700" height="400" id="filter_6">
+      <feFlood flood-opacity="0" result="BackgroundImageFix_1" />
+      <feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix_1" result="Shape_2" />
+      <feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0" in="SourceAlpha" result="HardAlpha_3" />
+      <feOffset dx="0" dy="18" />
+      <feGaussianBlur stdDeviation="6.5" />
+      <feComposite operator="arithmetic" k2="-1" k3="1" in2="HardAlpha_3" />
+      <feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.188 0" />
+      <feBlend mode="normal" in2="Shape_2" result="InnerShadow_4" />
+    </filter>
+  </defs>
+  <g transform="translate(6 2)">
+    <path d="M0 910.5C0 910.5 0 96.5 0 96.5C0 40.5 35 0 93 0C93 0 347 0 347 0C425 0 423 89.7 485 89.7C485 89.7 1047 89.7 1047 89.7C1103 89.7 1131.4 121.5 1131.4 176.5C1131.4 176.5 1131.4 910.5 1131.4 910.5C1131.4 943.637 1104.54 970.5 1071.4 970.5C1071.4 970.5 60 970.5 60 970.5C26.8629 970.5 0 943.637 0 910.5C0 910.5 0 910.5 0 910.5Z" fill="url(#gradient_1)" filter="url(#filter_2)" transform="translate(24 0)" />
+    <path d="M26 0L972 0C986.361 0 998 11.6386 998 26L998 83C998 97.3614 986.361 109 972 109L26 109C11.6386 109 0 97.3614 0 83L0 26C0 11.6386 11.6386 0 26 0L26 0Z" fill="#D9590F" filter="url(#filter_3)" transform="translate(90 150)" />
+    <path d="M60 0L1120 0C1153.14 0 1180 26.8584 1180 60L1180 746C1180 779.142 1153.14 806 1120 806L60 806C26.8584 806 0 779.142 0 746L0 60C0 26.8584 26.8584 0 60 0L60 0Z" fill="url(#gradient_4)" filter="url(#filter_5)" transform="translate(0 191)" />
+    <path d="M0 0C54.7365 120.436 172.681 208.8 282.805 273.338C231.979 286.036 183.107 287.345 132.019 274.254C207.868 354.109 355.787 418.908 465.26 394.952C506.313 385.919 538.242 359.345 576.037 344.945C610.573 331.854 680.948 329.89 688.116 376.363C708.316 346.254 700.497 322.036 681.6 293.236C610.573 184.582 399.446 148.45 282.805 115.723C203.959 93.4681 66.4658 44.509 0 0Z" fill="#D9590F" filter="url(#filter_6)" transform="translate(239 357)" />
+  </g>
+</svg>

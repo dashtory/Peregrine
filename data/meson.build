@@ -1,14 +1,13 @@
 icondir = join_paths('icons', 'hicolor', 'scalable', 'apps')
 install_data(
-  join_paths(icondir, 'org.gnome.Nautilus' + profile + '.svg'),
+  join_paths(icondir, f'@application_id@.svg'),
   install_dir: join_paths(datadir, icondir),
-  rename: f'@application_id@.svg',
 )
 
 icondir = join_paths('icons', 'hicolor', 'symbolic', 'apps')
 
 install_data(
-  join_paths(icondir, 'org.gnome.Nautilus-symbolic.svg'),
+  join_paths(icondir, f'@base_application_id@-symbolic.svg'),
   install_dir: join_paths(datadir, icondir),
   rename: f'@application_id@-symbolic.svg',
 )
