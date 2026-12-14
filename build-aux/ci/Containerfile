@@ -1,0 +1,47 @@
+# The image Peregrine is built and tested in: Fedora with the GTK,
+# libadwaita and GLib of the stable GNOME release, a headless compositor
+# for the tests that need a display, and the formatters.
+FROM registry.fedoraproject.org/fedora:45
+
+RUN dnf -y install --setopt=install_weak_deps=False \
+        appstream \
+        blueprint-compiler \
+        dbus-daemon \
+        dbus-x11 \
+        desktop-file-utils \
+        gcc \
+        gdk-pixbuf2-devel \
+        gettext \
+        git \
+        glib2-devel \
+        glibc-langpack-en \
+        glycin-devel \
+        glycin-gtk4-devel \
+        glycin-thumbnailer \
+        gnome-autoar-devel \
+        gnome-desktop4-devel \
+        gobject-introspection-devel \
+        gstreamer1-devel \
+        gstreamer1-plugins-base-devel \
+        gtk4-devel \
+        libadwaita-devel \
+        libcloudproviders-devel \
+        libgexiv2-devel \
+        libicu-devel \
+        libportal-devel \
+        libportal-gtk4-devel \
+        libselinux-devel \
+        localsearch \
+        meson \
+        mutter \
+        poppler-glib-devel \
+        python3 \
+        systemd-devel \
+        tar \
+        tinysparql-devel \
+        uncrustify \
+        xwayland-run \
+        xz \
+    && dnf clean all
+
+ENV LANG=C.UTF-8

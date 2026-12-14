@@ -1,6 +1,8 @@
 build/
 .*/
 !.gitlab/
+# peregrine: the workflows
+!.github/
 
 # Ignore meson's subprojects folder
 /subprojects/*
