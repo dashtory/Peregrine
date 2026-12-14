@@ -1,9 +1,9 @@
 [Desktop Entry]
 Name=Peregrine
 GenericName=File Manager
-Comment=Access and organize files
+Comment=Manage files with ease
 # Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
-Keywords=folder;manager;explore;disk;filesystem;files;
+Keywords=folder;manager;explore;disk;filesystem;files;browser;rename;preview;archive;
 Exec=@bin_name@ --new-window %U
 # Translators: Do NOT translate or transliterate this text (this is an icon file name)!
 Icon=@icon@

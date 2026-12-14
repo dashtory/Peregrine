@@ -3,19 +3,24 @@
   <id>@appid@</id>
   <metadata_license>CC0-1.0</metadata_license>
   <name>Peregrine</name>
-  <summary>Access and organize files</summary>
+  <summary>Manage files with ease</summary>
   <description>
     <p>
-      Peregrine is a file manager for the Linux desktop: a quiet, compact
-      window with a sidebar you arrange yourself, a list that opens folders
-      in place, and the everyday file work kept close at hand.
+      Peregrine is an enhanced file manager for the Linux desktop. It brings
+      together the best practices of file management and puts ease of use
+      first, so that everyday work with files is quick and clear.
     </p>
     <ul>
-      <li>A sidebar in sections you can collapse, reorder and trim</li>
-      <li>A list view with folders that open in place, and a grid with even columns</li>
-      <li>Rename in place, batch rename with a live preview, undo of many steps</li>
-      <li>A preview window for images, PDF, text, audio and video</li>
-      <li>Compress and extract in one step, open a terminal in any folder</li>
+      <li>Folders open in place: the list is a tree you can select, drag and drop across</li>
+      <li>A sidebar in sections that you can collapse, reorder and trim</li>
+      <li>A preview window for images, PDF, text, audio and video, on the space bar</li>
+      <li>Rename in place, moving from name to name with Tab</li>
+      <li>Rename many files at once with templates, counters and photo dates, and see every new name first</li>
+      <li>Undo and redo of many steps</li>
+      <li>New Folder without a dialog, Duplicate and Copy Path</li>
+      <li>Compress to .zip in one step; open an archive to extract it</li>
+      <li>A clear choice when a name exists: Keep Both, Replace, Skip or Merge</li>
+      <li>Folders that open while you drag onto them, smooth scrolling and gentle motion</li>
     </ul>
     <p>
       Peregrine is based on GNOME Files (Nautilus) and keeps its foundations:
