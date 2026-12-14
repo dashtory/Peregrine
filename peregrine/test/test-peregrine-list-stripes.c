@@ -964,6 +964,220 @@ test_tree_rows_slide (void)
     test_clear_tmp_dir ();
 }
 
+/* The height of @widget's drawing in @row, and how opaque its most opaque
+ * pixel is (0–255): on a row with no background, a glyph's tone is its
+ * alpha. */
+static void
+measure_glyph (GtkWidget *row,
+               GtkWidget *widget,
+               int       *height,
+               guint     *alpha)
+{
+    graphene_rect_t area;
+    int width;
+    g_autofree guint32 *pixels = render (row, &width);
+    int top = -1, bottom = -1;
+
+    g_assert_true (gtk_widget_compute_bounds (widget, row, &area));
+    *alpha = 0;
+    for (int y = floorf (area.origin.y); y < ceilf (area.origin.y + area.size.height); y++)
+    {
+        for (int x = floorf (area.origin.x); x < ceilf (area.origin.x + area.size.width); x++)
+        {
+            guint a = pixels[y * width + x] >> 24;
+
+            *alpha = MAX (*alpha, a);
+            if (a > 0x20)
+            {
+                top = top < 0 ? y : top;
+                bottom = y;
+            }
+        }
+    }
+    *height = top < 0 ? 0 : bottom - top + 1;
+}
+
+static GtkWidget *
+find_label (GtkWidget  *widget,
+            const char *prefix)
+{
+    if (GTK_IS_LABEL (widget) && g_str_has_prefix (gtk_label_get_text (GTK_LABEL (widget)), prefix))
+    {
+        return widget;
+    }
+
+    for (GtkWidget *child = gtk_widget_get_first_child (widget);
+         child != NULL;
+         child = gtk_widget_get_next_sibling (child))
+    {
+        GtkWidget *found = find_label (child, prefix);
+
+        if (found != NULL)
+        {
+            return found;
+        }
+    }
+
+    return NULL;
+}
+
+/* The tree's arrow is small and in the dates' tone, not a full-size dark
+ * glyph. */
+static void
+test_tree_arrow_light (void)
+{
+    GtkWindow *window = GTK_WINDOW (gtk_window_new ());
+    g_autoptr (NautilusWindowSlot) slot = NULL;
+    g_autoptr (GFile) dir = g_file_new_build_filename (test_get_tmp_dir (), "arrow_dir", NULL);
+    GtkWidget *column_view;
+    GtkWidget *row;
+    GtkWidget *expander;
+    GtkWidget *date;
+    int arrow_height, date_height;
+    guint arrow_alpha, date_alpha;
+
+    g_settings_set_boolean (nautilus_list_view_preferences, NAUTILUS_PREFERENCES_LIST_VIEW_USE_TREE, TRUE);
+    g_assert_true (g_file_make_directory (dir, NULL, NULL));
+    column_view = show_list_view (window, &slot, 1);
+    row = get_row_at_position (get_list_view (column_view), 0);
+    expander = find_by_css_name (row, "expander");
+    /* Made a moment ago. */
+    date = find_label (row, "Today");
+    g_assert_nonnull (expander);
+    g_assert_nonnull (date);
+
+    /* The first row has no stripe. */
+    measure_glyph (row, expander, &arrow_height, &arrow_alpha);
+    measure_glyph (row, date, &date_height, &date_alpha);
+    /* Small, but not as small as it first was (6px), which was hard to
+     * see and to hit. */
+    g_assert_cmpint (arrow_height, >=, 8);
+    g_assert_cmpint (arrow_height, <=, 10);
+    g_assert_cmpuint (arrow_alpha, <=, date_alpha + 8);
+
+    gtk_window_destroy (window);
+    test_clear_tmp_dir ();
+}
+
+static GtkWidget *
+find_by_css_class (GtkWidget  *widget,
+                   const char *css_class)
+{
+    if (gtk_widget_has_css_class (widget, css_class))
+    {
+        return widget;
+    }
+
+    for (GtkWidget *child = gtk_widget_get_first_child (widget);
+         child != NULL;
+         child = gtk_widget_get_next_sibling (child))
+    {
+        GtkWidget *found = find_by_css_class (child, css_class);
+
+        if (found != NULL)
+        {
+            return found;
+        }
+    }
+
+    return NULL;
+}
+
+/* At every zoom level, the tree's arrow takes clicks in a box as wide as
+ * the file's icon, and the arrow of a folder inside an open folder sits
+ * under the middle of that folder's icon. */
+static void
+check_tree_arrow_at_zoom (NautilusListZoomLevel zoom_level,
+                          float                 icon_size)
+{
+    GtkWindow *window = GTK_WINDOW (gtk_window_new ());
+    g_autoptr (NautilusWindowSlot) slot = NULL;
+    g_autoptr (GFile) dir = g_file_new_build_filename (test_get_tmp_dir (), "nest_dir", NULL);
+    g_autoptr (GFile) inner = g_file_get_child (dir, "inner");
+    g_autoptr (GFile) leaf = g_file_get_child (inner, "leaf");
+    g_autoptr (GFile) sibling = g_file_get_child (dir, "sibling");
+    g_autoptr (GFileOutputStream) out = NULL;
+    g_autoptr (GFileOutputStream) sibling_out = NULL;
+    g_autoptr (GtkTreeListRow) folder = NULL;
+    GtkWidget *column_view;
+    GtkWidget *list_view;
+    GListModel *model;
+    GtkWidget *parent_row, *child_row, *file_row;
+    GtkWidget *expander, *icon, *child_expander, *child_icon, *file_icon;
+    graphene_rect_t box, icon_box, child_box, child_icon_box, file_icon_box;
+
+    g_settings_set_boolean (nautilus_list_view_preferences, NAUTILUS_PREFERENCES_LIST_VIEW_USE_TREE, TRUE);
+    g_settings_set_enum (nautilus_list_view_preferences, NAUTILUS_PREFERENCES_LIST_VIEW_DEFAULT_ZOOM_LEVEL, zoom_level);
+    g_object_set (gtk_settings_get_default (), "gtk-enable-animations", FALSE, NULL);
+    g_assert_true (g_file_make_directory (dir, NULL, NULL));
+    g_assert_true (g_file_make_directory (inner, NULL, NULL));
+    out = g_file_create (leaf, G_FILE_CREATE_NONE, NULL, NULL);
+    sibling_out = g_file_create (sibling, G_FILE_CREATE_NONE, NULL, NULL);
+    g_assert_nonnull (out);
+    g_assert_nonnull (sibling_out);
+
+    column_view = show_list_view (window, &slot, 1);
+    list_view = get_list_view (column_view);
+    model = G_LIST_MODEL (gtk_column_view_get_model (GTK_COLUMN_VIEW (column_view)));
+    folder = g_list_model_get_item (model, 0);
+    gtk_tree_list_row_set_expanded (folder, TRUE);
+    ITER_CONTEXT_WHILE (g_list_model_get_n_items (model) < 3);
+    wait_for_frames (list_view);
+
+    /* Folders sort first: nest_dir, inner, sibling. */
+    parent_row = get_row_at_position (list_view, 0);
+    child_row = get_row_at_position (list_view, 1);
+    file_row = get_row_at_position (list_view, 2);
+    expander = find_by_css_name (parent_row, "expander");
+    icon = find_by_css_class (parent_row, "nautilus-image");
+    child_expander = find_by_css_name (child_row, "expander");
+    child_icon = find_by_css_class (child_row, "nautilus-image");
+    file_icon = find_by_css_class (file_row, "nautilus-image");
+    g_assert_nonnull (expander);
+    g_assert_nonnull (icon);
+    g_assert_nonnull (child_expander);
+    g_assert_nonnull (child_icon);
+    g_assert_nonnull (file_icon);
+    g_assert_null (find_by_css_name (file_row, "expander"));
+
+    g_assert_true (gtk_widget_compute_bounds (expander, parent_row, &box));
+    g_assert_true (gtk_widget_compute_bounds (icon, parent_row, &icon_box));
+    g_assert_true (gtk_widget_compute_bounds (child_expander, parent_row, &child_box));
+    g_assert_true (gtk_widget_compute_bounds (child_icon, parent_row, &child_icon_box));
+    g_assert_true (gtk_widget_compute_bounds (file_icon, parent_row, &file_icon_box));
+    g_test_message ("zoom %d: arrow box %.0fx%.0f at %.0f, icon %.0f wide at %.0f, child arrow at %.0f",
+                    zoom_level, box.size.width, box.size.height, box.origin.x,
+                    icon_box.size.width, icon_box.origin.x, child_box.origin.x);
+
+    /* The whole box takes the click. */
+    g_assert_cmpfloat_with_epsilon (box.size.width, icon_size, 0.5);
+    g_assert_cmpfloat (box.size.height, >=, icon_size);
+    g_assert_true (gtk_widget_pick (parent_row, box.origin.x + 1, box.origin.y + 1, GTK_PICK_DEFAULT) == expander);
+    g_assert_true (gtk_widget_pick (parent_row, box.origin.x + box.size.width - 1,
+                                    box.origin.y + box.size.height - 1, GTK_PICK_DEFAULT) == expander);
+
+    /* The arrow one level in, under the middle of the icon above. */
+    g_assert_cmpfloat_with_epsilon (child_box.origin.x + child_box.size.width / 2,
+                                    icon_box.origin.x + icon_box.size.width / 2, 2);
+    /* A file and a folder side by side keep their icons in one column. */
+    g_assert_cmpfloat_with_epsilon (file_icon_box.origin.x + file_icon_box.size.width / 2,
+                                    child_icon_box.origin.x + child_icon_box.size.width / 2, 0.5);
+
+    gtk_window_destroy (window);
+    g_settings_reset (nautilus_list_view_preferences, NAUTILUS_PREFERENCES_LIST_VIEW_USE_TREE);
+    g_settings_reset (nautilus_list_view_preferences, NAUTILUS_PREFERENCES_LIST_VIEW_DEFAULT_ZOOM_LEVEL);
+    gtk_settings_reset_property (gtk_settings_get_default (), "gtk-enable-animations");
+    test_clear_tmp_dir ();
+}
+
+static void
+test_tree_arrow_area (void)
+{
+    check_tree_arrow_at_zoom (NAUTILUS_LIST_ZOOM_LEVEL_SMALL, NAUTILUS_LIST_ICON_SIZE_SMALL);
+    check_tree_arrow_at_zoom (NAUTILUS_LIST_ZOOM_LEVEL_MEDIUM, NAUTILUS_LIST_ICON_SIZE_MEDIUM);
+    check_tree_arrow_at_zoom (NAUTILUS_LIST_ZOOM_LEVEL_LARGE, NAUTILUS_LIST_ICON_SIZE_LARGE);
+}
+
 /* Narrow margins: rows start 10px from the sides of the view and 5px under
  * the column headers. */
 static void
@@ -1038,30 +1252,6 @@ test_grid_hover_and_margins (void)
 
     gtk_window_destroy (window);
     test_clear_tmp_dir ();
-}
-
-static GtkWidget *
-find_by_css_class (GtkWidget  *widget,
-                   const char *css_class)
-{
-    if (gtk_widget_has_css_class (widget, css_class))
-    {
-        return widget;
-    }
-
-    for (GtkWidget *child = gtk_widget_get_first_child (widget);
-         child != NULL;
-         child = gtk_widget_get_next_sibling (child))
-    {
-        GtkWidget *found = find_by_css_class (child, css_class);
-
-        if (found != NULL)
-        {
-            return found;
-        }
-    }
-
-    return NULL;
 }
 
 static gboolean
@@ -1249,6 +1439,10 @@ main (int   argc,
                      test_list_selection_accent);
     g_test_add_func ("/peregrine/list-view/tree-rows-slide",
                      test_tree_rows_slide);
+    g_test_add_func ("/peregrine/list-view/tree-arrow-light",
+                     test_tree_arrow_light);
+    g_test_add_func ("/peregrine/list-view/tree-arrow-area",
+                     test_tree_arrow_area);
     g_test_add_func ("/peregrine/list-view/margins",
                      test_list_margins);
     g_test_add_func ("/peregrine/grid-view/hover-and-margins",

@@ -115,13 +115,16 @@
  * and light: in the dates' tone (the .dimmed opacity), under the pointer
  * too. A built-in icon fills its content box, which stays 16px: the arrow
  * is scaled down in it. */
-.nautilus-list-view treeexpander > expander {
+.nautilus-list-view treeexpander > expander,
+.nautilus-list-view treeexpander > expander:hover {
   -gtk-icon-source: -gtk-icontheme("pan-end-symbolic");
+  -gtk-icon-transform: scale(0.8);
+  color: color-mix(in srgb, currentColor 55%, transparent);
   transition: -gtk-icon-transform 200ms ease-out;
 }
 
 .nautilus-list-view treeexpander > expander:checked {
-  -gtk-icon-transform: rotate(90deg);
+  -gtk-icon-transform: rotate(90deg) scale(0.8);
 }
 
 .nautilus-list-view treeexpander > expander:dir(rtl) {
@@ -129,7 +132,43 @@
 }
 
 .nautilus-list-view treeexpander > expander:checked:dir(rtl) {
-  -gtk-icon-transform: rotate(-90deg);
+  -gtk-icon-transform: rotate(-90deg) scale(0.8);
+}
+
+/* The arrow takes clicks in a box as wide as the file's icon and as high
+ * as the row: padding widens the box around the 16px arrow. Each level of
+ * the tree steps in by the same width, with no gaps between the steps, so
+ * the arrow of a folder inside an open one sits under the middle of that
+ * one's icon, and a file (an indent in place of the arrow) keeps its icon
+ * in a column with the folders beside it. The widths follow the icons' size
+ * at each zoom level (class set by peregrine/peregrine-list-stripes.c); the
+ * rules without a class are the medium level's. */
+.nautilus-list-view treeexpander {
+  border-spacing: 0;
+}
+
+.nautilus-list-view treeexpander > expander {
+  padding: 0 8px;
+}
+
+.nautilus-list-view treeexpander > indent {
+  min-width: 32px;
+}
+
+.nautilus-list-view.peregrine-icons-small treeexpander > expander {
+  padding: 0;
+}
+
+.nautilus-list-view.peregrine-icons-small treeexpander > indent {
+  min-width: 16px;
+}
+
+.nautilus-list-view.peregrine-icons-large treeexpander > expander {
+  padding: 0 24px;
+}
+
+.nautilus-list-view.peregrine-icons-large treeexpander > indent {
+  min-width: 64px;
 }
 
 /* The arrow near the row's edge: its box starts at the edge, over the name
@@ -307,6 +346,22 @@ placessidebar.peregrine-sidebar row.peregrine-sidebar-header.peregrine-sidebar-c
 
 placessidebar.peregrine-sidebar row.peregrine-sidebar-header.peregrine-sidebar-collapsed button.peregrine-sidebar-disclosure image:dir(rtl) {
   -gtk-icon-transform: rotate(90deg);
+}
+
+/* A drive's eject button, small and light; the pointer darkens it. */
+placessidebar.peregrine-sidebar button.peregrine-sidebar-eject {
+  min-width: 20px;
+  min-height: 20px;
+  padding: 0;
+  color: color-mix(in srgb, currentColor 55%, transparent);
+}
+
+placessidebar.peregrine-sidebar button.peregrine-sidebar-eject:hover {
+  color: currentColor;
+}
+
+placessidebar.peregrine-sidebar button.peregrine-sidebar-eject > image {
+  -gtk-icon-size: 12px;
 }
 
 /* A drive that is not mounted, in Other Drives: dimmed as the computer

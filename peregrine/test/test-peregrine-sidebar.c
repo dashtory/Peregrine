@@ -1389,6 +1389,92 @@ get_chevron_ink (Fixture  *fixture,
  * pixel is (0–255): on a row with no background, a glyph's tone is its
  * alpha. */
 static void
+measure_glyph (GtkWidget *row,
+               GtkWidget *widget,
+               int       *glyph_height,
+               guint     *alpha)
+{
+    graphene_rect_t box, area;
+    int width, height;
+    g_autoptr (GdkPaintable) paintable = gtk_widget_paintable_new (row);
+    GtkSnapshot *snapshot = gtk_snapshot_new ();
+    g_autoptr (GskRenderNode) node = NULL;
+    g_autoptr (GskRenderer) renderer = gsk_cairo_renderer_new ();
+    g_autoptr (GdkTexture) texture = NULL;
+    g_autofree guint32 *pixels = NULL;
+    int top = -1, bottom = -1;
+
+    g_assert_true (gtk_widget_compute_bounds (row, row, &box));
+    g_assert_true (gtk_widget_compute_bounds (widget, row, &area));
+    width = ceilf (box.size.width);
+    height = ceilf (box.size.height);
+    gdk_paintable_snapshot (paintable, snapshot, width, height);
+    node = gtk_snapshot_free_to_node (snapshot);
+    g_assert_nonnull (node);
+    g_assert_true (gsk_renderer_realize_for_display (renderer, gtk_widget_get_display (row), NULL));
+    texture = gsk_renderer_render_texture (renderer, node, &GRAPHENE_RECT_INIT (0, 0, width, height));
+    gsk_renderer_unrealize (renderer);
+    pixels = g_new (guint32, width * height);
+    gdk_texture_download (texture, (guint8 *) pixels, width * 4);
+
+    *alpha = 0;
+    for (int y = MAX (0, floorf (area.origin.y)); y < MIN (height, ceilf (area.origin.y + area.size.height)); y++)
+    {
+        for (int x = MAX (0, floorf (area.origin.x)); x < MIN (width, ceilf (area.origin.x + area.size.width)); x++)
+        {
+            guint a = pixels[y * width + x] >> 24;
+
+            *alpha = MAX (*alpha, a);
+            if (a > 0x20)
+            {
+                top = top < 0 ? y : top;
+                bottom = y;
+            }
+        }
+    }
+    *glyph_height = top < 0 ? 0 : bottom - top + 1;
+}
+
+/* A drive's eject button is small and light. The test has no drive, so a
+ * button is put in a row as the sidebar makes it. */
+static void
+test_eject_light (Fixture       *fixture,
+                  gconstpointer  user_data)
+{
+    GtkWidget *row = NULL;
+    GtkWidget *eject = NULL;
+    int glyph_height;
+    guint alpha;
+
+    /* The model may still rebuild the rows, the button with them. */
+    for (guint attempt = 0; attempt < 10 && row == NULL; attempt++)
+    {
+        GtkWidget *box = gtk_widget_get_parent (get_row_icon (fixture, "home"));
+
+        row = GTK_WIDGET (get_row (fixture, "home"));
+        eject = gtk_button_new_from_icon_name ("media-eject-symbolic");
+        gtk_widget_add_css_class (eject, "flat");
+        gtk_widget_add_css_class (eject, "peregrine-sidebar-eject");
+        gtk_widget_set_valign (eject, GTK_ALIGN_CENTER);
+        gtk_box_append (GTK_BOX (box), eject);
+        g_object_add_weak_pointer (G_OBJECT (row), (gpointer *) &row);
+        wait_for_frames (GTK_WIDGET (fixture->list_box));
+        if (row != NULL)
+        {
+            g_object_remove_weak_pointer (G_OBJECT (row), (gpointer *) &row);
+        }
+    }
+    g_assert_nonnull (row);
+
+    measure_glyph (row, eject, &glyph_height, &alpha);
+    g_assert_cmpint (gtk_widget_get_height (eject), <=, 20);
+    g_assert_cmpint (glyph_height, >, 0);
+    g_assert_cmpint (glyph_height, <=, 10);
+    /* The labels' colour is about 200; the dates' 112. */
+    g_assert_cmpuint (alpha, <=, 130);
+}
+
+static void
 test_chevron_on_hover (Fixture       *fixture,
                        gconstpointer  user_data)
 {
@@ -2001,6 +2087,8 @@ main (int   argc,
                 fixture_set_up, test_header_keys, fixture_tear_down);
     g_test_add ("/peregrine/sidebar/chevron-on-hover", Fixture, NULL,
                 fixture_set_up, test_chevron_on_hover, fixture_tear_down);
+    g_test_add ("/peregrine/sidebar/eject-light", Fixture, NULL,
+                fixture_set_up, test_eject_light, fixture_tear_down);
     g_test_add ("/peregrine/sidebar/hide-items", Fixture, NULL,
                 fixture_set_up, test_hide_items, fixture_tear_down);
     g_test_add ("/peregrine/sidebar/open-and-select", Fixture, NULL,

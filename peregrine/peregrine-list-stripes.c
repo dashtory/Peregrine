@@ -9,7 +9,9 @@
 #include "peregrine-list-stripes.h"
 
 #include "peregrine-tree-motion.h"
+#include "nautilus-enums.h"
 #include "nautilus-grid-cell.h"
+#include "nautilus-list-base.h"
 
 #define FILL_STATE_KEY "peregrine-stripes-fill"
 /* Keep in step with the odd row rule in peregrine.css. */
@@ -396,6 +398,32 @@ fill_state_free (gpointer data)
     g_free (state);
 }
 
+/* The tree's arrow and indents are as wide as the icons (peregrine.css), whose
+ * size follows the zoom level: the view carries a class that names it. */
+static void
+update_icon_size_class (NautilusListBase *view)
+{
+    guint icon_size;
+
+    g_object_get (view, "icon-size", &icon_size, NULL);
+    set_class (GTK_WIDGET (view), "peregrine-icons-small", icon_size <= NAUTILUS_LIST_ICON_SIZE_SMALL);
+    set_class (GTK_WIDGET (view), "peregrine-icons-large", icon_size >= NAUTILUS_LIST_ICON_SIZE_LARGE);
+}
+
+static void
+track_icon_size (GtkWidget *column_view)
+{
+    GtkWidget *view = gtk_widget_get_ancestor (column_view, NAUTILUS_TYPE_LIST_BASE);
+
+    if (view == NULL)
+    {
+        return;
+    }
+
+    g_signal_connect (view, "notify::icon-size", G_CALLBACK (update_icon_size_class), NULL);
+    update_icon_size_class (NAUTILUS_LIST_BASE (view));
+}
+
 static void
 track_fill (GtkWidget *row)
 {
@@ -436,6 +464,7 @@ track_fill (GtkWidget *row)
     track_selection (state);
 
     peregrine_tree_motion_track (GTK_COLUMN_VIEW (column_view));
+    track_icon_size (column_view);
 }
 
 static void
