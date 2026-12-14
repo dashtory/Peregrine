@@ -307,7 +307,7 @@ test_item_menus (Fixture       *fixture,
     g_autoptr (GMenuModel) network = peregrine_sidebar_get_item_menu (fixture->sidebar, "network");
     g_autoptr (GMenuModel) header = peregrine_sidebar_get_item_menu (fixture->sidebar, "header:favorites");
     g_autoptr (GMenuModel) unknown = peregrine_sidebar_get_item_menu (fixture->sidebar, "bookmark:file:///nowhere");
-    const char *open_actions[] = { "open", "open-tab", "open-window", "hide" };
+    const char *open_actions[] = { "open", "open-tab", "open-window", "remove" };
 
     for (guint i = 0; i < G_N_ELEMENTS (open_actions); i++)
     {
@@ -317,7 +317,7 @@ test_item_menus (Fixture       *fixture,
         g_assert_true (menu_has_action (network, open_actions[i]));
     }
 
-    g_assert_true (menu_has_action (bookmark, "remove-bookmark"));
+    g_assert_false (menu_has_action (bookmark, "remove-bookmark"));
     g_assert_true (menu_has_action (bookmark, "rename"));
     g_assert_true (menu_has_action (bookmark, "properties"));
     g_assert_false (menu_has_action (home, "remove-bookmark"));
@@ -334,21 +334,54 @@ test_item_menus (Fixture       *fixture,
     g_assert_null (unknown);
 }
 
-static void
-test_remove_bookmark (Fixture       *fixture,
-                      gconstpointer  user_data)
+static gboolean
+is_hidden (const char *id)
 {
+    g_auto (GStrv) hidden = g_settings_get_strv (peregrine_preferences_get (),
+                                                 PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_ITEMS);
+
+    return g_strv_contains ((const char * const *) hidden, id);
+}
+
+/* Unpin from Sidebar: an ordinary bookmark is deleted from the bookmarks
+ * file; a built-in item and an XDG folder are unchecked, so Settings brings
+ * them back, and the folder stays a bookmark. */
+static void
+test_remove_from_sidebar (Fixture       *fixture,
+                          gconstpointer  user_data)
+{
+    g_autofree char *documents_path = g_build_filename (test_get_tmp_dir (), "Docs", NULL);
+    g_autofree char *dirs_file = g_build_filename (g_get_user_config_dir (), "user-dirs.dirs", NULL);
+    g_autofree char *dirs = g_strdup_printf ("XDG_DOCUMENTS_DIR=\"%s\"\n", documents_path);
+    g_autoptr (GFile) documents = g_file_new_for_path (documents_path);
+    g_autofree char *documents_id = peregrine_sidebar_get_folder_id (documents);
     g_auto (GStrv) hidden = NULL;
 
-    gtk_widget_activate_action (GTK_WIDGET (fixture->sidebar), "peregrine-sidebar.remove-bookmark", "s", "home");
-    g_assert_true (has_row (fixture, "home"));
+    g_mkdir_with_parents (documents_path, 0700);
+    g_assert_true (g_file_set_contents (dirs_file, dirs, -1, NULL));
+    g_reload_user_special_dirs_cache ();
+    nautilus_bookmark_list_add (fixture->bookmarks, documents, -1);
+    ITER_CONTEXT_WHILE (!has_row (fixture, documents_id));
 
-    gtk_widget_activate_action (GTK_WIDGET (fixture->sidebar), "peregrine-sidebar.remove-bookmark", "s",
+    gtk_widget_activate_action (GTK_WIDGET (fixture->sidebar), "peregrine-sidebar.remove", "s", "home");
+    ITER_CONTEXT_WHILE (has_row (fixture, "home"));
+    g_assert_true (is_hidden ("home"));
+
+    gtk_widget_activate_action (GTK_WIDGET (fixture->sidebar), "peregrine-sidebar.remove", "s", documents_id);
+    ITER_CONTEXT_WHILE (has_row (fixture, documents_id));
+    g_assert_true (is_hidden (documents_id));
+    g_assert_nonnull (nautilus_bookmark_list_get_bookmark (fixture->bookmarks, documents));
+
+    g_settings_reset (peregrine_preferences_get (), PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_ITEMS);
+    gtk_widget_activate_action (GTK_WIDGET (fixture->sidebar), "peregrine-sidebar.remove", "s",
                                 fixture->bookmark_id);
     g_assert_null (nautilus_bookmark_list_get_bookmark (fixture->bookmarks, fixture->bookmark));
     ITER_CONTEXT_WHILE (has_row (fixture, fixture->bookmark_id));
     hidden = g_settings_get_strv (peregrine_preferences_get (), PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_ITEMS);
     g_assert_cmpuint (g_strv_length (hidden), ==, 0);
+
+    g_unlink (dirs_file);
+    g_reload_user_special_dirs_cache ();
 }
 
 static AdwAlertDialog *
@@ -1478,7 +1511,7 @@ test_install_in_chooser (void)
     /* Nothing opens in a new tab or window. */
     menu = peregrine_sidebar_get_item_menu (chooser_fixture.sidebar, "home");
     g_assert_true (menu_has_action (menu, "open"));
-    g_assert_true (menu_has_action (menu, "hide"));
+    g_assert_true (menu_has_action (menu, "remove"));
     g_assert_false (menu_has_action (menu, "open-tab"));
     g_assert_false (menu_has_action (menu, "open-window"));
     n_windows = count_toplevels ();
@@ -1729,8 +1762,8 @@ main (int   argc,
                 fixture_set_up, test_open_computer, fixture_tear_down);
     g_test_add ("/peregrine/sidebar/item-menus", Fixture, NULL,
                 fixture_set_up, test_item_menus, fixture_tear_down);
-    g_test_add ("/peregrine/sidebar/remove-bookmark", Fixture, NULL,
-                fixture_set_up, test_remove_bookmark, fixture_tear_down);
+    g_test_add ("/peregrine/sidebar/remove-from-sidebar", Fixture, NULL,
+                fixture_set_up, test_remove_from_sidebar, fixture_tear_down);
     g_test_add ("/peregrine/sidebar/rename-bookmark", Fixture, NULL,
                 fixture_set_up, test_rename_bookmark, fixture_tear_down);
     g_test_add ("/peregrine/sidebar/keys", Fixture, NULL,

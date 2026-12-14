@@ -119,6 +119,11 @@
         <attribute name="action">view.open-item-location</attribute>
         <attribute name="hidden-when">action-disabled</attribute>
       </item>
+      <item><!-- peregrine: Pin to Sidebar -->
+        <attribute name="label" translatable="yes">Pin to Side_bar</attribute>
+        <attribute name="action">view.add-to-sidebar</attribute>
+        <attribute name="hidden-when">action-disabled</attribute>
+      </item>
       <submenu>
         <attribute name="show-in-mode">browse</attribute>
         <attribute name="show-in-view">normal</attribute>

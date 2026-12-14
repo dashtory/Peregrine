@@ -21,6 +21,9 @@
 
 #include "peregrine.h"
 #include "peregrine-computer-directory.h"
+#include "peregrine-preferences.h"
+
+#define BOOKMARK_ID_PREFIX "bookmark:"
 
 /* Item */
 
@@ -602,7 +605,7 @@ rebuild (PeregrineSidebarModel *self)
     {
         NautilusBookmark *bookmark = l->data;
         g_autofree char *uri = nautilus_bookmark_get_uri (bookmark);
-        g_autofree char *id = g_strconcat ("bookmark:", uri, NULL);
+        g_autofree char *id = g_strconcat (BOOKMARK_ID_PREFIX, uri, NULL);
         g_autoptr (GIcon) icon = nautilus_bookmark_get_symbolic_icon (bookmark);
 
         g_ptr_array_add (items, item_new (PEREGRINE_SIDEBAR_SECTION_FAVORITES,
@@ -782,4 +785,126 @@ peregrine_sidebar_model_find (PeregrineSidebarModel *self,
     }
 
     return NULL;
+}
+
+/**
+ * peregrine_sidebar_get_system_folders:
+ *
+ * The XDG folders that the sidebar treats as built-in items: removing one
+ * only unchecks it, and its checkbox in Settings brings it back.
+ *
+ * Returns: (transfer full) (element-type GFile): the folders in Settings'
+ *   order, without any set to the home folder.
+ */
+GPtrArray *
+peregrine_sidebar_get_system_folders (void)
+{
+    static const GUserDirectory directories[] =
+    {
+        G_USER_DIRECTORY_DESKTOP,
+        G_USER_DIRECTORY_DOCUMENTS,
+        G_USER_DIRECTORY_DOWNLOAD,
+        G_USER_DIRECTORY_MUSIC,
+        G_USER_DIRECTORY_PICTURES,
+        G_USER_DIRECTORY_VIDEOS,
+    };
+    g_autoptr (GFile) home = g_file_new_for_path (g_get_home_dir ());
+    GPtrArray *folders = g_ptr_array_new_with_free_func (g_object_unref);
+
+    for (gsize i = 0; i < G_N_ELEMENTS (directories); i++)
+    {
+        const char *path = g_get_user_special_dir (directories[i]);
+        g_autoptr (GFile) folder = NULL;
+
+        if (path == NULL)
+        {
+            continue;
+        }
+
+        /* "To disable a directory, point it to the homedir." */
+        folder = g_file_new_for_path (path);
+        if (!g_file_equal (folder, home))
+        {
+            g_ptr_array_add (folders, g_steal_pointer (&folder));
+        }
+    }
+
+    return folders;
+}
+
+gboolean
+peregrine_sidebar_is_system_folder (GFile *location)
+{
+    g_autoptr (GPtrArray) folders = peregrine_sidebar_get_system_folders ();
+
+    for (guint i = 0; i < folders->len; i++)
+    {
+        if (g_file_equal (folders->pdata[i], location))
+        {
+            return TRUE;
+        }
+    }
+
+    return FALSE;
+}
+
+/**
+ * peregrine_sidebar_forget_hidden_bookmarks:
+ *
+ * An ordinary bookmark could once be hidden, and nothing brought it back.
+ * Now removing one deletes it, so ids of ordinary bookmarks are dropped from
+ * `sidebar-hidden-items`: those bookmarks show again, and the user can
+ * remove them for real. Hidden system folders stay hidden.
+ */
+void
+peregrine_sidebar_forget_hidden_bookmarks (void)
+{
+    GSettings *settings = peregrine_preferences_get ();
+    g_auto (GStrv) hidden = g_settings_get_strv (settings, PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_ITEMS);
+    g_autoptr (GStrvBuilder) kept = g_strv_builder_new ();
+    g_auto (GStrv) new_hidden = NULL;
+    gboolean changed = FALSE;
+
+    for (char **id = hidden; *id != NULL; id++)
+    {
+        if (g_str_has_prefix (*id, BOOKMARK_ID_PREFIX))
+        {
+            g_autoptr (GFile) location = g_file_new_for_uri (*id + strlen (BOOKMARK_ID_PREFIX));
+
+            if (!peregrine_sidebar_is_system_folder (location))
+            {
+                changed = TRUE;
+                continue;
+            }
+        }
+        g_strv_builder_add (kept, *id);
+    }
+
+    if (changed)
+    {
+        new_hidden = g_strv_builder_end (kept);
+        g_settings_set_strv (settings, PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_ITEMS,
+                             (const char * const *) new_hidden);
+    }
+}
+
+/**
+ * peregrine_sidebar_get_folder_id:
+ *
+ * Returns: (transfer full): the id the sidebar gives @location as a Favorites
+ *   item: "home" for the home folder, else its bookmark id, whether or not
+ *   it is a bookmark yet.
+ */
+char *
+peregrine_sidebar_get_folder_id (GFile *location)
+{
+    g_autofree char *uri = NULL;
+
+    if (nautilus_is_home_directory (location))
+    {
+        return g_strdup ("home");
+    }
+
+    uri = g_file_get_uri (location);
+    return g_strconcat (BOOKMARK_ID_PREFIX, uri, NULL);
 }

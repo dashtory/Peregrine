@@ -411,7 +411,7 @@ test_menu (Fixture       *fixture,
 
     hide_section = g_menu_model_get_item_link (menu, 2, G_MENU_LINK_SECTION);
     hide = get_menu_label (hide_section, 0);
-    g_assert_cmpstr (hide, ==, "_Hide from Sidebar");
+    g_assert_cmpstr (hide, ==, "_Unpin from Sidebar");
 
     /* The action group also comes over D-Bus: the action is there once
      * its list has loaded. */
@@ -437,7 +437,7 @@ test_hide (Fixture       *fixture,
     add_account (fixture, "Account7", "Other Cloud", other_path);
     WAIT_FOR (find_row (fixture, fixture->id) != NULL && find_row (fixture, other_id) != NULL);
 
-    gtk_widget_activate_action (GTK_WIDGET (fixture->sidebar), "peregrine-sidebar.hide", "s", fixture->id);
+    gtk_widget_activate_action (GTK_WIDGET (fixture->sidebar), "peregrine-sidebar.remove", "s", fixture->id);
     WAIT_FOR (find_row (fixture, fixture->id) == NULL);
     g_assert_nonnull (find_row (fixture, other_id));
 

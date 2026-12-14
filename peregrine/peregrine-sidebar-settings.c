@@ -209,39 +209,15 @@ static void
 add_folder_rows (State               *state,
                  AdwPreferencesGroup *group)
 {
-    static const GUserDirectory directories[] =
+    g_autoptr (GPtrArray) folders = peregrine_sidebar_get_system_folders ();
+
+    for (guint i = 0; i < folders->len; i++)
     {
-        G_USER_DIRECTORY_DESKTOP,
-        G_USER_DIRECTORY_DOCUMENTS,
-        G_USER_DIRECTORY_DOWNLOAD,
-        G_USER_DIRECTORY_MUSIC,
-        G_USER_DIRECTORY_PICTURES,
-        G_USER_DIRECTORY_VIDEOS,
-    };
-    g_autoptr (GFile) home = g_file_new_for_path (g_get_home_dir ());
+        GFile *folder = folders->pdata[i];
+        g_autofree char *id = peregrine_sidebar_get_folder_id (folder);
+        g_autofree char *path = g_file_get_path (folder);
+        g_autofree char *label = g_filename_display_basename (path);
 
-    for (gsize i = 0; i < G_N_ELEMENTS (directories); i++)
-    {
-        const char *path = g_get_user_special_dir (directories[i]);
-        g_autoptr (GFile) folder = NULL;
-        g_autofree char *uri = NULL;
-        g_autofree char *id = NULL;
-        g_autofree char *label = NULL;
-
-        if (path == NULL)
-        {
-            continue;
-        }
-
-        folder = g_file_new_for_path (path);
-        if (g_file_equal (folder, home))
-        {
-            continue;
-        }
-
-        uri = g_file_get_uri (folder);
-        id = g_strconcat ("bookmark:", uri, NULL);
-        label = g_filename_display_basename (path);
         add_row (state, group, ROW_FOLDER, id, folder, label, NULL);
     }
 }
@@ -288,7 +264,7 @@ peregrine_sidebar_settings_page_new (NautilusBookmarkList *bookmarks)
     }
 
     group = add_group (page, P_ ("Locations"),
-                       P_ ("A single drive can still be hidden from its context menu."));
+                       P_ ("A drive removed from the sidebar stays in the computer view."));
     add_row (state, group, ROW_ITEM, "computer", NULL,
              peregrine_computer_get_name (), P_ ("This Computer"));
     add_row (state, group, ROW_DRIVE_KIND, "internal", NULL,

@@ -1040,15 +1040,25 @@ rename_bookmark (PeregrineSidebar     *self,
     gtk_widget_grab_focus (entry);
 }
 
+/* "Unpin from Sidebar". An ordinary bookmark is deleted: it is made again
+ * by dragging its folder in or with "Pin to Sidebar". Every other item is
+ * unchecked: a system item comes back from Settings › Sidebar, a drive or
+ * an account from the computer view. */
 static void
-remove_bookmark (PeregrineSidebar     *self,
-                 PeregrineSidebarItem *item)
+remove_from_sidebar (PeregrineSidebar     *self,
+                     PeregrineSidebarItem *item)
 {
-    if (peregrine_sidebar_item_get_kind (item) == PEREGRINE_SIDEBAR_ITEM_BOOKMARK)
+    GFile *location = peregrine_sidebar_item_get_location (item);
+
+    if (peregrine_sidebar_item_get_kind (item) == PEREGRINE_SIDEBAR_ITEM_BOOKMARK &&
+        !peregrine_sidebar_is_system_folder (location))
     {
-        nautilus_bookmark_list_remove (peregrine_sidebar_model_get_bookmarks (self->model),
-                                       peregrine_sidebar_item_get_location (item));
+        nautilus_bookmark_list_remove (peregrine_sidebar_model_get_bookmarks (self->model), location);
+        return;
     }
+
+    peregrine_preferences_set_in_strv (PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_ITEMS,
+                                       peregrine_sidebar_item_get_id (item), TRUE);
 }
 
 /* Actions. They name their item by id, so a menu stays right through a
@@ -1078,9 +1088,7 @@ lookup_item (PeregrineSidebar *self,
 ITEM_ACTION (action_open, open_item (self, item, NAUTILUS_OPEN_FLAG_NORMAL))
 ITEM_ACTION (action_open_tab, open_item (self, item, NAUTILUS_OPEN_FLAG_NEW_TAB))
 ITEM_ACTION (action_open_window, open_item (self, item, NAUTILUS_OPEN_FLAG_NEW_WINDOW))
-ITEM_ACTION (action_hide, peregrine_preferences_set_in_strv (PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_ITEMS,
-                                                             peregrine_sidebar_item_get_id (item), TRUE))
-ITEM_ACTION (action_remove_bookmark, remove_bookmark (self, item))
+ITEM_ACTION (action_remove, remove_from_sidebar (self, item))
 ITEM_ACTION (action_rename, rename_bookmark (self, item))
 ITEM_ACTION (action_mount, open_item (self, item, NAUTILUS_OPEN_FLAG_NORMAL))
 ITEM_ACTION (action_unmount, do_unmount (self, item))
@@ -1188,8 +1196,7 @@ static const GActionEntry action_entries[] =
     { .name = "open", .activate = action_open, .parameter_type = "s" },
     { .name = "open-tab", .activate = action_open_tab, .parameter_type = "s" },
     { .name = "open-window", .activate = action_open_window, .parameter_type = "s" },
-    { .name = "hide", .activate = action_hide, .parameter_type = "s" },
-    { .name = "remove-bookmark", .activate = action_remove_bookmark, .parameter_type = "s" },
+    { .name = "remove", .activate = action_remove, .parameter_type = "s" },
     { .name = "rename", .activate = action_rename, .parameter_type = "s" },
     { .name = "mount", .activate = action_mount, .parameter_type = "s" },
     { .name = "unmount", .activate = action_unmount, .parameter_type = "s" },
@@ -1313,7 +1320,7 @@ peregrine_sidebar_get_item_menu (PeregrineSidebar *self,
     g_autoptr (GMenu) bookmark_section = g_menu_new ();
     g_autoptr (GMenu) place_section = g_menu_new ();
     g_autoptr (GMenu) drive_section = g_menu_new ();
-    g_autoptr (GMenu) hide_section = g_menu_new ();
+    g_autoptr (GMenu) remove_section = g_menu_new ();
     g_autoptr (GMenu) properties_section = g_menu_new ();
     g_autoptr (GDrive) drive = NULL;
     g_autoptr (GMount) mount = NULL;
@@ -1358,15 +1365,14 @@ peregrine_sidebar_get_item_menu (PeregrineSidebar *self,
             }
         }
 #endif
-        append_item_action (hide_section, P_ ("_Hide from Sidebar"), "hide", id);
-        append_section (menu, hide_section);
+        append_item_action (remove_section, P_ ("_Unpin from Sidebar"), "remove", id);
+        append_section (menu, remove_section);
 
         return G_MENU_MODEL (menu);
     }
 
     if (peregrine_sidebar_item_get_kind (item) == PEREGRINE_SIDEBAR_ITEM_BOOKMARK)
     {
-        append_item_action (bookmark_section, _("_Remove from Bookmarks"), "remove-bookmark", id);
         append_item_action (bookmark_section, _("_Rename"), "rename", id);
     }
 
@@ -1412,7 +1418,7 @@ peregrine_sidebar_get_item_menu (PeregrineSidebar *self,
         append_item_action (drive_section, _("Format…"), "format", id);
     }
 
-    append_item_action (hide_section, P_ ("_Hide from Sidebar"), "hide", id);
+    append_item_action (remove_section, P_ ("_Unpin from Sidebar"), "remove", id);
 
     if (location != NULL &&
         (g_file_is_native (location) || g_file_has_uri_scheme (location, SCHEME_TRASH) || mount != NULL))
@@ -1425,7 +1431,7 @@ peregrine_sidebar_get_item_menu (PeregrineSidebar *self,
     append_section (menu, bookmark_section);
     append_section (menu, place_section);
     append_section (menu, drive_section);
-    append_section (menu, hide_section);
+    append_section (menu, remove_section);
     append_section (menu, properties_section);
 
     return G_MENU_MODEL (menu);
@@ -1569,7 +1575,7 @@ on_key_pressed (GtkEventControllerKey *controller,
     if ((keyval == GDK_KEY_Delete || keyval == GDK_KEY_KP_Delete) && modifiers == 0 &&
         peregrine_sidebar_item_get_kind (item) == PEREGRINE_SIDEBAR_ITEM_BOOKMARK)
     {
-        remove_bookmark (self, item);
+        remove_from_sidebar (self, item);
         return TRUE;
     }
     if (keyval == GDK_KEY_F2 && modifiers == 0 &&
@@ -2320,6 +2326,7 @@ peregrine_sidebar_init (PeregrineSidebar *self)
     GtkEventController *key;
     GtkDropTarget *drop_target;
 
+    peregrine_sidebar_forget_hidden_bookmarks ();
     on_settings_changed (self);
     g_signal_connect_object (settings, "changed", G_CALLBACK (on_settings_changed), self, G_CONNECT_SWAPPED);
 

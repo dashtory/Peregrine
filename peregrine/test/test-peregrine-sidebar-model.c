@@ -6,13 +6,19 @@
 
 #define G_LOG_DOMAIN "test-peregrine-sidebar-model"
 
+#include <glib/gstdio.h>
+
 #include <test-utilities.h>
 
+#include <nautilus-bookmark.h>
 #include <nautilus-bookmark-list.h>
+#include <nautilus-file.h>
 #include <nautilus-file-utilities.h>
 #include <nautilus-scheme.h>
 
+#include "peregrine/peregrine-add-to-sidebar.h"
 #include "peregrine/peregrine-computer-directory.h"
+#include "peregrine/peregrine-preferences.h"
 #include "peregrine/peregrine-sidebar-model.h"
 
 static void
@@ -166,6 +172,169 @@ test_computer_item (void)
     ITER_CONTEXT_WHILE (g_main_context_pending (NULL));
 }
 
+/* Points the XDG Documents folder at a new folder under the test's temporary
+ * directory, and Music at the home folder, which disables it. Returns the
+ * Documents folder. */
+static GFile *
+set_up_user_dirs (void)
+{
+    g_autofree char *documents = g_build_filename (test_get_tmp_dir (), "Docs", NULL);
+    g_autofree char *dirs_file = g_build_filename (g_get_user_config_dir (), "user-dirs.dirs", NULL);
+    g_autofree char *contents = g_strdup_printf ("XDG_DOCUMENTS_DIR=\"%s\"\nXDG_MUSIC_DIR=\"$HOME/\"\n", documents);
+
+    g_mkdir_with_parents (documents, 0700);
+    g_assert_true (g_file_set_contents (dirs_file, contents, -1, NULL));
+    g_reload_user_special_dirs_cache ();
+
+    return g_file_new_for_path (documents);
+}
+
+/* The XDG folders are the sidebar's system folders; one set to the home
+ * folder is not. */
+static void
+test_system_folders (void)
+{
+    g_autoptr (GFile) documents = set_up_user_dirs ();
+    g_autoptr (GFile) home = g_file_new_for_path (g_get_home_dir ());
+    g_autoptr (GFile) other = g_file_new_build_filename (test_get_tmp_dir (), "other", NULL);
+    g_autoptr (GPtrArray) folders = peregrine_sidebar_get_system_folders ();
+    g_autofree char *home_id = peregrine_sidebar_get_folder_id (home);
+    g_autofree char *documents_id = peregrine_sidebar_get_folder_id (documents);
+    g_autofree char *documents_uri = g_file_get_uri (documents);
+    g_autofree char *expected_id = g_strconcat ("bookmark:", documents_uri, NULL);
+
+    g_assert_true (peregrine_sidebar_is_system_folder (documents));
+    g_assert_false (peregrine_sidebar_is_system_folder (home));
+    g_assert_false (peregrine_sidebar_is_system_folder (other));
+    for (guint i = 0; i < folders->len; i++)
+    {
+        g_assert_false (g_file_equal (folders->pdata[i], home));
+    }
+
+    g_assert_cmpstr (home_id, ==, "home");
+    g_assert_cmpstr (documents_id, ==, expected_id);
+
+    test_clear_tmp_dir ();
+}
+
+/* Ordinary bookmarks that were hidden show again; hidden system folders,
+ * built-in items and drives stay hidden. */
+static void
+test_forget_hidden_bookmarks (void)
+{
+    GSettings *settings = peregrine_preferences_get ();
+    g_autoptr (GFile) documents = set_up_user_dirs ();
+    g_autofree char *documents_id = peregrine_sidebar_get_folder_id (documents);
+    const char *hidden[] = { "bookmark:file:///tmp/ordinary", documents_id, "trash", "volume:1234", NULL };
+    const char *expected[] = { documents_id, "trash", "volume:1234", NULL };
+    g_auto (GStrv) result = NULL;
+
+    g_settings_set_strv (settings, PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_ITEMS, hidden);
+    peregrine_sidebar_forget_hidden_bookmarks ();
+    result = g_settings_get_strv (settings, PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_ITEMS);
+    g_assert_true (g_strv_equal ((const char * const *) result, expected));
+
+    g_settings_reset (settings, PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_ITEMS);
+    test_clear_tmp_dir ();
+}
+
+static void
+on_file_ready (NautilusFile *file,
+               gpointer      user_data)
+{
+    *(gboolean *) user_data = TRUE;
+}
+
+static NautilusFile *
+get_ready_file (GFile *location)
+{
+    NautilusFile *file = nautilus_file_get (location);
+    gboolean ready = FALSE;
+
+    nautilus_file_call_when_ready (file, NAUTILUS_ATTRIBUTE_INFO, on_file_ready, &ready);
+    ITER_CONTEXT_WHILE (!ready);
+
+    return file;
+}
+
+static gboolean
+is_hidden (const char *id)
+{
+    g_auto (GStrv) hidden = g_settings_get_strv (peregrine_preferences_get (),
+                                                 PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_ITEMS);
+
+    return g_strv_contains ((const char * const *) hidden, id);
+}
+
+/* Pin to Sidebar: folders only; a new bookmark at the end, a removed
+ * system folder or Home shown again; nothing when all are there. */
+static void
+test_add_to_sidebar (void)
+{
+    GSettings *settings = peregrine_preferences_get ();
+    g_autoptr (GFile) documents = set_up_user_dirs ();
+    g_autoptr (GFile) first = g_file_new_build_filename (test_get_tmp_dir (), "first", NULL);
+    g_autoptr (GFile) second = g_file_new_build_filename (test_get_tmp_dir (), "second", NULL);
+    g_autoptr (GFile) plain = g_file_new_build_filename (test_get_tmp_dir (), "plain.txt", NULL);
+    g_autoptr (GFile) home = g_file_new_for_path (g_get_home_dir ());
+    g_autofree char *documents_id = peregrine_sidebar_get_folder_id (documents);
+    const char *hidden[] = { documents_id, "home", NULL };
+    g_autofree char *bookmarks_file = g_build_filename (g_get_user_config_dir (), "gtk-3.0", "bookmarks", NULL);
+    g_autoptr (NautilusBookmarkList) bookmarks = NULL;
+    g_autoptr (NautilusFile) first_file = NULL;
+    g_autoptr (NautilusFile) second_file = NULL;
+    g_autoptr (NautilusFile) plain_file = NULL;
+    g_autoptr (NautilusFile) documents_file = NULL;
+    g_autoptr (NautilusFile) home_file = NULL;
+    g_autoptr (GList) folders = NULL;
+    g_autoptr (GList) with_plain = NULL;
+    GList *all;
+
+    /* Start from no bookmarks: the list loads its file asynchronously. */
+    g_unlink (bookmarks_file);
+    bookmarks = nautilus_bookmark_list_new ();
+    /* Start from no bookmarks: the list loads its file asynchronously. */
+    g_unlink (bookmarks_file);
+    bookmarks = nautilus_bookmark_list_new ();
+    g_assert_true (g_file_make_directory (first, NULL, NULL));
+    g_assert_true (g_file_make_directory (second, NULL, NULL));
+    g_assert_true (g_file_set_contents (g_file_peek_path (plain), "", -1, NULL));
+    ITER_CONTEXT_WHILE (g_main_context_pending (NULL));
+    nautilus_bookmark_list_add (bookmarks, first, -1);
+    nautilus_bookmark_list_add (bookmarks, documents, -1);
+    g_settings_set_strv (settings, PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_ITEMS, hidden);
+
+    first_file = get_ready_file (first);
+    second_file = get_ready_file (second);
+    plain_file = get_ready_file (plain);
+    documents_file = get_ready_file (documents);
+    home_file = get_ready_file (home);
+
+    /* Not for files; not when every folder is there already. */
+    with_plain = g_list_append (g_list_append (NULL, second_file), plain_file);
+    g_assert_false (peregrine_add_to_sidebar_possible (bookmarks, with_plain));
+    folders = g_list_append (NULL, first_file);
+    g_assert_false (peregrine_add_to_sidebar_possible (bookmarks, folders));
+
+    folders = g_list_append (folders, second_file);
+    folders = g_list_append (folders, documents_file);
+    folders = g_list_append (folders, home_file);
+    g_assert_true (peregrine_add_to_sidebar_possible (bookmarks, folders));
+    peregrine_add_to_sidebar (bookmarks, folders);
+
+    /* The new folder goes last; Documents and Home are shown again. */
+    all = nautilus_bookmark_list_get_all (bookmarks);
+    g_assert_cmpuint (g_list_length (all), ==, 3);
+    g_assert_true (g_file_equal (nautilus_bookmark_get_location (g_list_last (all)->data), second));
+    g_assert_false (is_hidden (documents_id));
+    g_assert_false (is_hidden ("home"));
+    g_assert_false (peregrine_add_to_sidebar_possible (bookmarks, folders));
+
+    g_settings_reset (settings, PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_ITEMS);
+    ITER_CONTEXT_WHILE (g_main_context_pending (NULL));
+    test_clear_tmp_dir ();
+}
+
 int
 main (int   argc,
       char *argv[])
@@ -177,6 +346,9 @@ main (int   argc,
     g_test_add_func ("/peregrine/sidebar-model/classify-drive", test_classify_drive);
     g_test_add_func ("/peregrine/sidebar-model/sections", test_sections);
     g_test_add_func ("/peregrine/sidebar-model/computer-item", test_computer_item);
+    g_test_add_func ("/peregrine/sidebar-model/system-folders", test_system_folders);
+    g_test_add_func ("/peregrine/sidebar-model/forget-hidden-bookmarks", test_forget_hidden_bookmarks);
+    g_test_add_func ("/peregrine/sidebar-model/add-to-sidebar", test_add_to_sidebar);
 
     return g_test_run ();
 }

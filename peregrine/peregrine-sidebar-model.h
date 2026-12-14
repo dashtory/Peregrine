@@ -79,4 +79,9 @@ PeregrineSidebarDriveKind  peregrine_sidebar_classify_drive       (gboolean     
 const char                *peregrine_sidebar_drive_kind_to_string (PeregrineSidebarDriveKind kind);
 GPtrArray                 *peregrine_sidebar_get_drives           (void);
 
+GPtrArray *peregrine_sidebar_get_system_folders      (void);
+gboolean   peregrine_sidebar_is_system_folder        (GFile *location);
+char      *peregrine_sidebar_get_folder_id           (GFile *location);
+void       peregrine_sidebar_forget_hidden_bookmarks (void);
+
 G_END_DECLS

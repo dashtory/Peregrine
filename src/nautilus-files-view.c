@@ -67,6 +67,7 @@
 #include "nautilus-view-item.h"
 #include "nautilus-view-model.h"
 #include "nautilus-window-slot.h"
+#include "peregrine/peregrine-add-to-sidebar.h"
 
 /* Minimum starting update interval */
 #define UPDATE_INTERVAL_MIN 100
@@ -6677,6 +6678,7 @@ static const GActionEntry view_entries[] =
     { .name = "select-all", .activate = action_select_all },
     { .name = "paste", .activate = action_paste_files },
     { .name = "copy-current-location", .activate = action_copy_current_location },
+    { .name = "add-to-sidebar", .activate = peregrine_add_to_sidebar_action }, /* peregrine: Pin to Sidebar */
     { .name = "paste_accel", .activate = action_paste_files_accel },
     { .name = "create-link", .activate = action_create_links },
     { .name = "create-link-shortcut", .activate = action_create_links },
@@ -7298,6 +7300,8 @@ nautilus_files_view_update_actions_state (NautilusFilesView *self)
                               !selection_contains_search &&
                               !selection_contains_starred &&
                               !is_network_view);
+    files_action_set_enabled (self, "add-to-sidebar", /* peregrine: Pin to Sidebar */
+                              peregrine_add_to_sidebar_enabled (self, mode == NAUTILUS_MODE_BROWSE, selection));
 
     /* Drive menu */
     show_mount = (selection != NULL);
