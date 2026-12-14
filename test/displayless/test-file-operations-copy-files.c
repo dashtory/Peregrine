@@ -190,6 +190,7 @@ run_dup_testcases (DuplicateTestCase test_cases[],
 static void
 test_duplicate_files (void)
 {
+    /* peregrine: names for copies, "name copy", "name copy 2" */
     DuplicateTestCase test_cases[] =
     {
         /* Single file */
@@ -200,7 +201,7 @@ test_duplicate_files (void)
             },
             NULL,
             (char *[]){
-                "file_1 (Copy)",
+                "file_1 copy",
                 NULL
             }
         },
@@ -208,10 +209,10 @@ test_duplicate_files (void)
         {
             (char *[]){
                 "file_1",
-                "file_1 (Copy)",
-                "file_1 (Copy 2)",
-                "file_1 (Copy 3)",
-                "file_1 (Copy 4)",
+                "file_1 copy",
+                "file_1 copy 2",
+                "file_1 copy 3",
+                "file_1 copy 4",
                 NULL
             },
             (char *[]){
@@ -219,7 +220,7 @@ test_duplicate_files (void)
                 NULL
             },
             (char *[]){
-                "file_1 (Copy 5)",
+                "file_1 copy 5",
                 NULL
             }
         },
@@ -232,22 +233,22 @@ test_duplicate_files (void)
             },
             NULL,
             (char *[]){
-                "file_1 (Copy)",
-                "file_2 (Copy)",
+                "file_1 copy",
+                "file_2 copy",
                 NULL
             }
         },
         /* Already duplicated files */
         {
             (char *[]){
-                "file_1 (Copy)",
-                "file_2 (Copy)",
+                "file_1 copy",
+                "file_2 copy",
                 NULL
             },
             NULL,
             (char *[]){
-                "file_1 (Copy 2)",
-                "file_2 (Copy 2)",
+                "file_1 copy 2",
+                "file_2 copy 2",
                 NULL
             }
         },
@@ -264,6 +265,7 @@ test_duplicate_directories (void)
         name "/dir_child/", \
         name "/dir_child/dir_grandchild"
 
+    /* peregrine: names for copies, "name copy", "name copy 2" */
     DuplicateTestCase test_cases[] =
     {
         /* Single full directory */
@@ -277,7 +279,7 @@ test_duplicate_directories (void)
                 NULL
             },
             (char *[]){
-                FULL_DIR ("dir_1 (Copy)"),
+                FULL_DIR ("dir_1 copy"),
                 NULL
             },
         },
@@ -285,9 +287,9 @@ test_duplicate_directories (void)
         {
             (char *[]){
                 FULL_DIR ("dir_1"),
-                FULL_DIR ("dir_1 (Copy)"),
-                FULL_DIR ("dir_1 (Copy 2)"),
-                FULL_DIR ("dir_1 (Copy 3)"),
+                FULL_DIR ("dir_1 copy"),
+                FULL_DIR ("dir_1 copy 2"),
+                FULL_DIR ("dir_1 copy 3"),
                 NULL
             },
             (char *[]){
@@ -295,7 +297,7 @@ test_duplicate_directories (void)
                 NULL
             },
             (char *[]){
-                FULL_DIR ("dir_1 (Copy 4)"),
+                FULL_DIR ("dir_1 copy 4"),
                 NULL
             },
         },
@@ -312,22 +314,22 @@ test_duplicate_directories (void)
                 NULL
             },
             (char *[]){
-                FULL_DIR ("dir_1 (Copy)"),
-                FULL_DIR ("dir_2 (Copy)"),
+                FULL_DIR ("dir_1 copy"),
+                FULL_DIR ("dir_2 copy"),
                 NULL
             },
         },
         /* Already duplicated directories */
         {
             (char *[]){
-                FULL_DIR ("dir_1 (Copy)"),
-                FULL_DIR ("dir_2 (Copy)"),
+                FULL_DIR ("dir_1 copy"),
+                FULL_DIR ("dir_2 copy"),
                 NULL
             },
             NULL,
             (char *[]){
-                FULL_DIR ("dir_1 (Copy 2)"),
-                FULL_DIR ("dir_2 (Copy 2)"),
+                FULL_DIR ("dir_1 copy 2"),
+                FULL_DIR ("dir_2 copy 2"),
                 NULL
             },
         },

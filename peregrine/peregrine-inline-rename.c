@@ -838,6 +838,16 @@ on_field_key_pressed (GtkEventControllerKey *controller,
         return GDK_EVENT_STOP;
     }
 
+    /* The view's keys for Duplicate (Ctrl+D) and Copy Path (Ctrl+Alt+C):
+     * the text does not use them, so they would go on up to the view and
+     * act on the files while the name is being edited. */
+    if ((state & GDK_CONTROL_MASK) != 0 &&
+        (gdk_keyval_to_lower (keyval) == GDK_KEY_d ||
+         (gdk_keyval_to_lower (keyval) == GDK_KEY_c && (state & GDK_ALT_MASK) != 0)))
+    {
+        return GDK_EVENT_STOP;
+    }
+
     return GDK_EVENT_PROPAGATE;
 }
 

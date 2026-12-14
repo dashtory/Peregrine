@@ -68,6 +68,7 @@
 #include "nautilus-view-model.h"
 #include "nautilus-window-slot.h"
 #include "peregrine/peregrine-add-to-sidebar.h"
+#include "peregrine/peregrine-duplicate.h"
 #include "peregrine/peregrine-inline-rename.h"
 #include "peregrine/peregrine-new-folder.h"
 #include "peregrine/peregrine-terminal.h"
@@ -5715,6 +5716,47 @@ action_cut (GSimpleAction *action,
     nautilus_clipboard_prepare_for_files (clipboard, selection, TRUE);
 }
 
+/* peregrine: Duplicate: each copy beside its original */
+static void
+action_duplicate (GSimpleAction *action,
+                  GVariant      *state,
+                  gpointer       user_data)
+{
+    NautilusFilesView *view = NAUTILUS_FILES_VIEW (user_data);
+    g_autolist (NautilusFile) selection = nautilus_files_view_get_selection_for_file_transfer (view);
+    g_autolist (GFile) locations = NULL;
+
+    for (GList *l = selection; l != NULL; l = l->next)
+    {
+        locations = g_list_prepend (locations, nautilus_file_get_location (l->data));
+    }
+    locations = g_list_reverse (locations);
+
+    if (locations != NULL)
+    {
+        /* As paste_files: the copies are selected when the operation ends. */
+        view->selection_source = NAUTILUS_SELECTION_SOURCE_OP_START;
+        nautilus_file_operations_duplicate (locations, nautilus_files_view_get_containing_window (view), NULL,
+                                            copy_move_done_callback, pre_copy_move (view));
+    }
+}
+
+/* peregrine: Copy Path; the window's folder with nothing selected */
+static void
+action_copy_pathname (GSimpleAction *action,
+                      GVariant      *state,
+                      gpointer       user_data)
+{
+    NautilusFilesView *view = NAUTILUS_FILES_VIEW (user_data);
+    g_autolist (NautilusFile) files = nautilus_files_view_get_selection (view);
+
+    if (files == NULL && view->directory_as_file != NULL)
+    {
+        files = g_list_append (NULL, nautilus_file_ref (view->directory_as_file));
+    }
+    peregrine_copy_pathnames (GTK_WIDGET (view), files);
+}
+
 static void
 action_copy_current_location (GSimpleAction *action,
                               GVariant      *state,
@@ -6701,6 +6743,8 @@ static const GActionEntry view_entries[] =
     { .name = "select-all", .activate = action_select_all },
     { .name = "paste", .activate = action_paste_files },
     { .name = "copy-current-location", .activate = action_copy_current_location },
+    { .name = "duplicate", .activate = action_duplicate }, /* peregrine: Duplicate */
+    { .name = "copy-pathname", .activate = action_copy_pathname }, /* peregrine: Copy Path */
     { .name = "add-to-sidebar", .activate = peregrine_add_to_sidebar_action }, /* peregrine: Pin to Sidebar */
     { .name = "paste_accel", .activate = action_paste_files_accel },
     { .name = "create-link", .activate = action_create_links },
@@ -7323,6 +7367,18 @@ nautilus_files_view_update_actions_state (NautilusFilesView *self)
                               !selection_contains_search &&
                               !selection_contains_starred &&
                               !is_network_view);
+    /* peregrine: Duplicate and Copy Path */
+    files_action_set_enabled (self, "duplicate",
+                              mode == NAUTILUS_MODE_BROWSE &&
+                              can_copy_files && !is_in_trash && !selection_all_in_trash);
+    files_action_set_enabled (self, "copy-pathname",
+                              mode == NAUTILUS_MODE_BROWSE &&
+                              (selection != NULL ||
+                               (self->directory_as_file != NULL &&
+                                !selection_contains_recent &&
+                                !selection_contains_search &&
+                                !selection_contains_starred &&
+                                !is_network_view)));
     files_action_set_enabled (self, "add-to-sidebar", /* peregrine: Pin to Sidebar */
                               peregrine_add_to_sidebar_enabled (self, mode == NAUTILUS_MODE_BROWSE, selection));
 
@@ -9144,6 +9200,8 @@ nautilus_files_view_class_init (NautilusFilesViewClass *klass)
     gtk_widget_class_add_binding_action (widget_class, GDK_KEY_o, GDK_CONTROL_MASK | GDK_ALT_MASK, "view.open-item-location", NULL);
     gtk_widget_class_add_binding_action (widget_class, GDK_KEY_Insert, GDK_CONTROL_MASK, "view.copy", NULL);
     gtk_widget_class_add_binding_action (widget_class, GDK_KEY_c, GDK_CONTROL_MASK, "view.copy", NULL);
+    gtk_widget_class_add_binding_action (widget_class, GDK_KEY_d, GDK_CONTROL_MASK, "view.duplicate", NULL); /* peregrine: Duplicate */
+    gtk_widget_class_add_binding_action (widget_class, GDK_KEY_c, GDK_CONTROL_MASK | GDK_ALT_MASK, "view.copy-pathname", NULL); /* peregrine: Copy Path */
     gtk_widget_class_add_binding_action (widget_class, GDK_KEY_v, GDK_CONTROL_MASK, "view.paste", NULL);
     gtk_widget_class_add_binding_action (widget_class, GDK_KEY_x, GDK_CONTROL_MASK, "view.cut", NULL);
     gtk_widget_class_add_binding_action (widget_class, GDK_KEY_c, GDK_CONTROL_MASK, "view.copy-network-address", NULL);

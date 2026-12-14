@@ -9,5 +9,6 @@ peregrine/peregrine-preview-content.c
 peregrine/peregrine-previewer.c
 peregrine/peregrine-inline-rename.c
 peregrine/peregrine-new-folder.c
+peregrine/peregrine-duplicate.c
 peregrine/peregrine-volume-file.c
 peregrine/peregrine.c

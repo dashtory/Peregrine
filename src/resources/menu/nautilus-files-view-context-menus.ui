@@ -183,6 +183,10 @@
         <attribute name="action">view.copy</attribute>
       </item>
       <item>
+        <attribute name="label" translatable="yes">Copy _Path</attribute>
+        <attribute name="action">view.copy-pathname</attribute>
+      </item>
+      <item>
         <attribute name="label" translatable="yes">Move to…</attribute>
         <attribute name="action">view.move-to</attribute>
       </item>
@@ -200,6 +204,11 @@
       <item>
         <attribute name="label" translatable="yes">_Paste Into Folder</attribute>
         <attribute name="action">view.paste-into</attribute>
+        <attribute name="hidden-when">action-disabled</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">_Duplicate</attribute>
+        <attribute name="action">view.duplicate</attribute>
         <attribute name="hidden-when">action-disabled</attribute>
       </item>
       <item>
