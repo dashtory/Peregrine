@@ -90,10 +90,24 @@ placessidebar.peregrine-sidebar image.peregrine-sidebar-status {
   color: color-mix(in srgb, currentColor 55%, transparent);
 }
 
-placessidebar row.peregrine-sidebar-drop-before {
-  box-shadow: inset 0 2px var(--accent-bg-color);
+/* Favorites make room where a drop would go: rows slide by one row's
+ * height (GAP_HEIGHT in peregrine-sidebar.c), and a dragged row is away.
+ * libadwaita's outline transitions are kept. */
+placessidebar.peregrine-sidebar .navigation-sidebar > row {
+  transition: transform 200ms ease-out,
+              outline-color 200ms cubic-bezier(0.25, 0.46, 0.45, 0.94),
+              outline-width 200ms cubic-bezier(0.25, 0.46, 0.45, 0.94),
+              outline-offset 200ms cubic-bezier(0.25, 0.46, 0.45, 0.94);
 }
 
-placessidebar row.peregrine-sidebar-drop-after {
-  box-shadow: inset 0 -2px var(--accent-bg-color);
+placessidebar.peregrine-sidebar .navigation-sidebar > row.peregrine-sidebar-shift-down {
+  transform: translateY(28px);
+}
+
+placessidebar.peregrine-sidebar .navigation-sidebar > row.peregrine-sidebar-shift-up {
+  transform: translateY(-28px);
+}
+
+placessidebar.peregrine-sidebar .navigation-sidebar > row.peregrine-sidebar-dragged {
+  opacity: 0;
 }

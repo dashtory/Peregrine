@@ -18,7 +18,6 @@ G_BEGIN_DECLS
 
 typedef enum
 {
-    PEREGRINE_SIDEBAR_SECTION_DEFAULT,
     PEREGRINE_SIDEBAR_SECTION_FAVORITES,
     PEREGRINE_SIDEBAR_SECTION_LOCATIONS,
 } PeregrineSidebarSection;
@@ -72,6 +71,9 @@ PeregrineSidebarItem  *peregrine_sidebar_model_find          (PeregrineSidebarMo
                                                               const char            *id);
 
 gboolean peregrine_sidebar_model_shows_recent (void);
+
+GStrv peregrine_sidebar_order_favorites (const char * const *ids,
+                                         const char * const *saved);
 
 PeregrineSidebarDriveKind  peregrine_sidebar_classify_drive       (gboolean                   is_network,
                                                                    gboolean                   media_removable,

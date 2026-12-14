@@ -249,7 +249,9 @@ peregrine_sidebar_settings_page_new (NautilusBookmarkList *bookmarks)
     g_settings_bind (settings, PEREGRINE_PREFERENCES_OWN_SIDEBAR,
                      page, "visible", G_SETTINGS_BIND_GET);
 
-    group = add_group (page, NULL, P_ ("Show these items in the sidebar."));
+    /* One Favorites group, as the sidebar has one list. The places' labels
+     * are upstream's sidebar strings, as in the sidebar. */
+    group = add_group (page, P_ ("Favorites"), P_ ("Show these items in the sidebar."));
     recent_row = add_row (state, group, ROW_ITEM, "recent", NULL, _("Recent"), NULL);
     add_row (state, group, ROW_ITEM, "starred", NULL, _("Starred"), NULL);
     add_row (state, group, ROW_ITEM, "home", NULL, _("Home"), NULL);
@@ -259,7 +261,6 @@ peregrine_sidebar_settings_page_new (NautilusBookmarkList *bookmarks)
 
     if (bookmarks != NULL)
     {
-        group = add_group (page, P_ ("Favorites"), NULL);
         add_folder_rows (state, group);
     }
 

@@ -34,6 +34,8 @@ typedef struct
     GtkWindow *window;
     NautilusBookmarkList *bookmarks;
     PeregrineSidebar *sidebar;
+    /* The sidebar's, not owned. */
+    PeregrineSidebarModel *model;
     GtkListBox *list_box;
     GFile *bookmark;
     char *bookmark_id;
@@ -99,6 +101,7 @@ fixture_set_up (Fixture       *fixture,
 
     model = peregrine_sidebar_model_new (fixture->bookmarks);
     fixture->sidebar = PEREGRINE_SIDEBAR (peregrine_sidebar_new (model));
+    fixture->model = model;
     fixture->list_box = peregrine_sidebar_get_list_box (fixture->sidebar);
 
     fixture->window = GTK_WINDOW (gtk_window_new ());
@@ -126,6 +129,7 @@ fixture_tear_down (Fixture       *fixture,
     g_settings_reset (settings, PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_ITEMS);
     g_settings_reset (settings, PEREGRINE_PREFERENCES_SIDEBAR_COLLAPSED_SECTIONS);
     g_settings_reset (settings, PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_DRIVE_KINDS);
+    g_settings_reset (settings, PEREGRINE_PREFERENCES_SIDEBAR_FAVORITES_ORDER);
     ITER_CONTEXT_WHILE (g_main_context_pending (NULL));
     test_clear_tmp_dir ();
 }
@@ -186,13 +190,16 @@ test_collapse_section (Fixture       *fixture,
     g_assert_true (is_section_collapsed ("favorites"));
     /* The header stays, to expand the section again. */
     g_assert_true (has_row (fixture, "header:favorites"));
-    g_assert_true (has_row (fixture, "home"));
+    /* Home is one of Favorites. */
+    g_assert_false (has_row (fixture, "home"));
     g_assert_true (has_row (fixture, "network"));
 
     click_chevron (fixture, "header:favorites");
     g_assert_true (has_row (fixture, fixture->bookmark_id));
+    g_assert_true (has_row (fixture, "home"));
     g_assert_false (is_section_collapsed ("favorites"));
 
+    /* Locations collapses too. */
     click_chevron (fixture, "header:locations");
     ITER_CONTEXT_WHILE (has_row (fixture, "network"));
     g_assert_true (has_row (fixture, "header:locations"));
@@ -525,45 +532,6 @@ test_focus_kept (Fixture       *fixture,
     g_assert_true (is_focused (fixture, "home"));
 }
 
-static guint32
-get_pixel_at (GtkWidget *widget,
-              int        x,
-              int        y)
-{
-    graphene_rect_t box;
-    int width, height;
-    g_autoptr (GdkPaintable) paintable = gtk_widget_paintable_new (widget);
-    GtkSnapshot *snapshot = gtk_snapshot_new ();
-    g_autoptr (GskRenderNode) node = NULL;
-    g_autoptr (GskRenderer) renderer = gsk_cairo_renderer_new ();
-    g_autoptr (GdkTexture) texture = NULL;
-    g_autofree guint8 *pixels = NULL;
-    gsize stride;
-
-    g_assert_true (gtk_widget_compute_bounds (widget, widget, &box));
-    width = ceilf (box.size.width);
-    height = ceilf (box.size.height);
-    stride = width * 4;
-    x -= floorf (box.origin.x);
-    y -= floorf (box.origin.y);
-    g_assert_true (x >= 0 && x < width && y >= 0 && y < height);
-
-    gdk_paintable_snapshot (paintable, snapshot, width, height);
-    node = gtk_snapshot_free_to_node (snapshot);
-    if (node == NULL)
-    {
-        return 0;
-    }
-    g_assert_true (gsk_renderer_realize_for_display (renderer, gtk_widget_get_display (widget), NULL));
-    texture = gsk_renderer_render_texture (renderer, node, &GRAPHENE_RECT_INIT (0, 0, width, height));
-    gsk_renderer_unrealize (renderer);
-
-    pixels = g_malloc (stride * height);
-    gdk_texture_download (texture, pixels, stride);
-
-    return *(guint32 *) (pixels + y * stride + x * 4);
-}
-
 /* Drag and drop. GTK cannot fake a drag, so the tests ask the sidebar what
  * a drop at a point would do, and drop there, through the functions its
  * drop target uses. */
@@ -600,6 +568,46 @@ bookmark_index (Fixture *fixture,
     }
 
     return -1;
+}
+
+/* The ids of Favorites in the model's order, hidden ones included. */
+static GPtrArray *
+get_favorites (Fixture *fixture)
+{
+    GListModel *items = peregrine_sidebar_model_get_items (fixture->model);
+    GPtrArray *ids = g_ptr_array_new_with_free_func (g_free);
+
+    for (guint i = 0; i < g_list_model_get_n_items (items); i++)
+    {
+        g_autoptr (PeregrineSidebarItem) item = g_list_model_get_item (items, i);
+
+        if (peregrine_sidebar_item_get_section (item) == PEREGRINE_SIDEBAR_SECTION_FAVORITES &&
+            peregrine_sidebar_item_get_kind (item) != PEREGRINE_SIDEBAR_ITEM_HEADER)
+        {
+            g_ptr_array_add (ids, g_strdup (peregrine_sidebar_item_get_id (item)));
+        }
+    }
+
+    return ids;
+}
+
+/* Where @id is in Favorites, as a drop counts: hidden items included. */
+static int
+favorites_index (Fixture    *fixture,
+                 const char *id)
+{
+    g_autoptr (GPtrArray) ids = get_favorites (fixture);
+    guint index;
+
+    return g_ptr_array_find_with_equal_func (ids, id, g_str_equal, &index) ? (int) index : -1;
+}
+
+static int
+n_favorites (Fixture *fixture)
+{
+    g_autoptr (GPtrArray) ids = get_favorites (fixture);
+
+    return ids->len;
 }
 
 static char *
@@ -722,20 +730,24 @@ test_drop_folder (Fixture       *fixture,
     g_autofree char *home_target = NULL;
     int home_index;
     int index = bookmark_index (fixture, fixture->bookmark);
-    int n_bookmarks = g_list_length (nautilus_bookmark_list_get_all (fixture->bookmarks));
+    int position = favorites_index (fixture, fixture->bookmark_id);
 
     set_files (&value, folder, NULL);
     wait_for_drop_into (fixture, &value, fixture->bookmark_id);
 
-    assert_drop (fixture, &value, row_y (fixture, fixture->bookmark_id, 0.1), GDK_ACTION_COPY, NULL, index);
-    assert_drop (fixture, &value, row_y (fixture, fixture->bookmark_id, 0.9), GDK_ACTION_COPY, NULL, index + 1);
+    assert_drop (fixture, &value, row_y (fixture, fixture->bookmark_id, 0.1), GDK_ACTION_COPY, NULL, position);
+    assert_drop (fixture, &value, row_y (fixture, fixture->bookmark_id, 0.9), GDK_ACTION_COPY, NULL, position + 1);
     assert_drop (fixture, &value, row_y (fixture, fixture->bookmark_id, 0.5),
                  GDK_ACTION_MOVE, fixture->bookmark_id, -1);
     assert_drop (fixture, &value, row_y (fixture, "header:favorites", 0.5), GDK_ACTION_COPY, NULL, 0);
-    assert_drop (fixture, &value, row_y (fixture, "header:locations", 0.25), GDK_ACTION_COPY, NULL, n_bookmarks);
+    assert_drop (fixture, &value, row_y (fixture, "header:locations", 0.25),
+                 GDK_ACTION_COPY, NULL, n_favorites (fixture));
     assert_drop (fixture, &value, row_y (fixture, "header:locations", 0.75), 0, NULL, -1);
+    /* Home is one of Favorites: on its edge a new bookmark, in its middle
+     * into it. */
     wait_for_drop_into (fixture, &value, "home");
-    g_assert_cmpint (peregrine_sidebar_get_drop_action (fixture->sidebar, &value, row_y (fixture, "home", 0.1),
+    assert_drop (fixture, &value, row_y (fixture, "home", 0.1), GDK_ACTION_COPY, NULL, favorites_index (fixture, "home"));
+    g_assert_cmpint (peregrine_sidebar_get_drop_action (fixture->sidebar, &value, row_y (fixture, "home", 0.5),
                                                         &home_target, &home_index), !=, 0);
     g_assert_cmpstr (home_target, ==, "home");
     g_assert_cmpint (home_index, ==, -1);
@@ -866,21 +878,23 @@ test_reorder_bookmark (Fixture       *fixture,
     g_autofree char *second_id = get_bookmark_id (second);
     g_autofree char *third_id = get_bookmark_id (third);
     g_auto (GValue) value = G_VALUE_INIT;
-    g_auto (GValue) home = G_VALUE_INIT;
     int index = bookmark_index (fixture, fixture->bookmark);
-    int n_bookmarks = g_list_length (nautilus_bookmark_list_get_all (fixture->bookmarks));
+    int position = favorites_index (fixture, fixture->bookmark_id);
 
     set_dragged_row (&value, fixture, third_id);
-    assert_drop (fixture, &value, row_y (fixture, fixture->bookmark_id, 0.4), GDK_ACTION_MOVE, NULL, index);
-    assert_drop (fixture, &value, row_y (fixture, fixture->bookmark_id, 0.6), GDK_ACTION_MOVE, NULL, index + 1);
-    assert_drop (fixture, &value, row_y (fixture, "header:locations", 0.25), GDK_ACTION_MOVE, NULL, n_bookmarks);
-    assert_drop (fixture, &value, row_y (fixture, "home", 0.5), 0, NULL, -1);
+    assert_drop (fixture, &value, row_y (fixture, fixture->bookmark_id, 0.4), GDK_ACTION_MOVE, NULL, position);
+    assert_drop (fixture, &value, row_y (fixture, fixture->bookmark_id, 0.6), GDK_ACTION_MOVE, NULL, position + 1);
+    assert_drop (fixture, &value, row_y (fixture, "header:locations", 0.25),
+                 GDK_ACTION_MOVE, NULL, n_favorites (fixture));
+    assert_drop (fixture, &value, row_y (fixture, "home", 0.6),
+                 GDK_ACTION_MOVE, NULL, favorites_index (fixture, "home") + 1);
 
     g_assert_true (peregrine_sidebar_drop (fixture->sidebar, &value,
                                            row_y (fixture, fixture->bookmark_id, 0.4), GDK_ACTION_MOVE));
     g_assert_cmpint (bookmark_index (fixture, third), ==, index);
     g_assert_cmpint (bookmark_index (fixture, fixture->bookmark), ==, index + 1);
     g_assert_cmpint (bookmark_index (fixture, second), ==, index + 2);
+    ITER_CONTEXT_WHILE (favorites_index (fixture, third_id) != position);
 
     /* With the bookmark above hidden, "second" is still at its own index. */
     g_settings_set_strv (peregrine_preferences_get (), PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_ITEMS,
@@ -888,10 +902,51 @@ test_reorder_bookmark (Fixture       *fixture,
     ITER_CONTEXT_WHILE (has_row (fixture, fixture->bookmark_id));
     g_value_unset (&value);
     set_dragged_row (&value, fixture, third_id);
-    assert_drop (fixture, &value, row_y (fixture, second_id, 0.6), GDK_ACTION_MOVE, NULL, index + 3);
+    assert_drop (fixture, &value, row_y (fixture, second_id, 0.6),
+                 GDK_ACTION_MOVE, NULL, favorites_index (fixture, second_id) + 1);
+}
 
-    set_dragged_row (&home, fixture, "home");
-    assert_drop (fixture, &home, row_y (fixture, second_id, 0.4), 0, NULL, -1);
+/* Recent, Starred, Home and Trash are Favorites like the bookmarks, in a
+ * free order: Trash dragged between two bookmarks stays there, a new model
+ * (a restart) keeps the order, and the bookmarks file is left as it was. */
+static void
+test_reorder_places (Fixture       *fixture,
+                     gconstpointer  user_data)
+{
+    g_autoptr (GFile) second = make_folder (fixture, "second", TRUE);
+    g_autofree char *second_id = get_bookmark_id (second);
+    g_auto (GValue) value = G_VALUE_INIT;
+    g_autoptr (PeregrineSidebarModel) model = NULL;
+    GListModel *items;
+    int trash_at = -1;
+    int bookmark_at = -1;
+    int second_at = -1;
+
+    g_assert_cmpint (favorites_index (fixture, "trash"), <, favorites_index (fixture, fixture->bookmark_id));
+
+    set_dragged_row (&value, fixture, "trash");
+    assert_drop (fixture, &value, row_y (fixture, second_id, 0.4),
+                 GDK_ACTION_MOVE, NULL, favorites_index (fixture, second_id));
+    g_assert_true (peregrine_sidebar_drop (fixture->sidebar, &value,
+                                           row_y (fixture, second_id, 0.4), GDK_ACTION_MOVE));
+    ITER_CONTEXT_WHILE (favorites_index (fixture, "trash") != favorites_index (fixture, fixture->bookmark_id) + 1);
+    g_assert_cmpint (favorites_index (fixture, "trash"), ==, favorites_index (fixture, second_id) - 1);
+    g_assert_cmpint (bookmark_index (fixture, fixture->bookmark), ==, 0);
+    g_assert_cmpint (bookmark_index (fixture, second), ==, 1);
+
+    model = peregrine_sidebar_model_new (fixture->bookmarks);
+    items = peregrine_sidebar_model_get_items (model);
+    for (guint i = 0; i < g_list_model_get_n_items (items); i++)
+    {
+        g_autoptr (PeregrineSidebarItem) item = g_list_model_get_item (items, i);
+        const char *id = peregrine_sidebar_item_get_id (item);
+
+        trash_at = g_str_equal (id, "trash") ? (int) i : trash_at;
+        bookmark_at = g_str_equal (id, fixture->bookmark_id) ? (int) i : bookmark_at;
+        second_at = g_str_equal (id, second_id) ? (int) i : second_at;
+    }
+    g_assert_cmpint (bookmark_at, <, trash_at);
+    g_assert_cmpint (trash_at, <, second_at);
 }
 
 static gboolean
@@ -918,63 +973,252 @@ wait_for_frames (GtkWidget *widget)
     gtk_widget_remove_tick_callback (widget, id);
 }
 
-static void
-get_edge_pixels (Fixture    *fixture,
-                 const char *css_class,
-                 guint32    *top_pixel,
-                 guint32    *bottom_pixel)
+/* Where each visible row is drawn, by id: the top of its border box in the
+ * list box, CSS transforms included. */
+static GHashTable *
+get_row_tops (Fixture *fixture)
 {
-    for (guint attempt = 0; attempt < 10; attempt++)
+    GHashTable *tops = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, g_free);
+    g_autoptr (GPtrArray) ids = NULL;
+
+    wait_for_frames (GTK_WIDGET (fixture->list_box));
+    ids = get_row_ids (fixture->list_box);
+    for (guint i = 0; i < ids->len; i++)
     {
-        GtkWidget *row;
-        graphene_rect_t box;
-        int x;
+        graphene_rect_t bounds;
+        double *top = g_new (double, 1);
 
-        row_y (fixture, fixture->bookmark_id, 0);
-        row = GTK_WIDGET (get_row (fixture, fixture->bookmark_id));
-        g_object_add_weak_pointer (G_OBJECT (row), (gpointer *) &row);
-        if (css_class != NULL)
-        {
-            gtk_widget_add_css_class (row, css_class);
-        }
-        wait_for_frames (GTK_WIDGET (fixture->list_box));
-
-        if (row == NULL)
-        {
-            continue;
-        }
-
-        g_assert_true (gtk_widget_compute_bounds (row, row, &box));
-        x = box.origin.x + box.size.width / 2;
-        *top_pixel = get_pixel_at (row, x, ceilf (box.origin.y));
-        *bottom_pixel = get_pixel_at (row, x, floorf (box.origin.y + box.size.height) - 1);
-        if (css_class != NULL)
-        {
-            gtk_widget_remove_css_class (row, css_class);
-        }
-        g_object_remove_weak_pointer (G_OBJECT (row), (gpointer *) &row);
-
-        return;
+        g_assert_true (gtk_widget_compute_bounds (GTK_WIDGET (get_row (fixture, ids->pdata[i])),
+                                                  GTK_WIDGET (fixture->list_box), &bounds));
+        *top = bounds.origin.y;
+        g_hash_table_insert (tops, g_strdup (ids->pdata[i]), top);
     }
 
-    g_assert_not_reached ();
+    return tops;
 }
 
-static void
-test_drop_line_drawn (Fixture       *fixture,
-                      gconstpointer  user_data)
+/* How far row @id is drawn below where it was in @before. */
+static double
+get_row_offset (Fixture    *fixture,
+                GHashTable *before,
+                const char *id)
 {
-    guint32 top, bottom, top_before, bottom_before;
+    g_autoptr (GHashTable) now = get_row_tops (fixture);
 
-    get_edge_pixels (fixture, NULL, &top, &bottom);
+    g_assert_true (g_hash_table_contains (before, id));
+    g_assert_true (g_hash_table_contains (now, id));
 
-    get_edge_pixels (fixture, "peregrine-sidebar-drop-before", &top_before, &bottom_before);
-    g_assert_cmphex (top_before, !=, top);
-    g_assert_cmphex (bottom_before, ==, bottom);
+    return *(double *) g_hash_table_lookup (now, id) - *(double *) g_hash_table_lookup (before, id);
+}
 
-    get_edge_pixels (fixture, "peregrine-sidebar-drop-after", &top_before, &bottom_before);
-    g_assert_cmphex (top_before, ==, top);
-    g_assert_cmphex (bottom_before, !=, bottom);
+/* Rows from @first_id on are drawn one row lower than in @before, those
+ * above it where they were; with @first_id NULL, none moved. No row keeps
+ * the drop line of old. */
+static void
+assert_room_from (Fixture    *fixture,
+                  GHashTable *before,
+                  const char *first_id)
+{
+    g_autoptr (GHashTable) now = get_row_tops (fixture);
+    g_autoptr (GPtrArray) ids = get_row_ids (fixture->list_box);
+    gboolean moved = FALSE;
+
+    for (guint i = 0; i < ids->len; i++)
+    {
+        const char *id = ids->pdata[i];
+        GtkWidget *row = GTK_WIDGET (get_row (fixture, id));
+        double offset = *(double *) g_hash_table_lookup (now, id) - *(double *) g_hash_table_lookup (before, id);
+
+        moved = moved || g_strcmp0 (id, first_id) == 0;
+        g_assert_cmpfloat_with_epsilon (offset, moved ? 28 : 0, 0.5);
+        g_assert_false (gtk_widget_has_css_class (row, "peregrine-sidebar-drop-before"));
+        g_assert_false (gtk_widget_has_css_class (row, "peregrine-sidebar-drop-after"));
+    }
+}
+
+static gboolean
+any_row_has_class (Fixture    *fixture,
+                   const char *css_class)
+{
+    GtkListBoxRow *row;
+
+    for (int i = 0; (row = gtk_list_box_get_row_at_index (fixture->list_box, i)) != NULL; i++)
+    {
+        if (gtk_widget_has_css_class (GTK_WIDGET (row), css_class))
+        {
+            return TRUE;
+        }
+    }
+
+    return FALSE;
+}
+
+static guint count_ink (GtkWidget *row,
+                        GtkWidget *widget);
+
+/* Pixels drawn over row @id's place in the list box. */
+static guint
+get_row_ink (Fixture    *fixture,
+             const char *id)
+{
+    wait_for_frames (GTK_WIDGET (fixture->list_box));
+
+    return count_ink (GTK_WIDGET (fixture->list_box), GTK_WIDGET (get_row (fixture, id)));
+}
+
+/* A folder dragged in from the files: on the edge of a Favorites row the
+ * rows from there down slide one row lower, leaving a gap where it would
+ * go; the gap keeps the drop while the pointer is in it. Over a row's
+ * middle, and when the drag leaves, the rows slide back. */
+static void
+test_gap_for_folder (Fixture       *fixture,
+                     gconstpointer  user_data)
+{
+    g_autoptr (GFile) second = make_folder (fixture, "second", TRUE);
+    g_autoptr (GFile) folder = make_folder (fixture, "folder", FALSE);
+    g_autoptr (NautilusFile) folder_file = load_file (folder);
+    g_auto (GValue) value = G_VALUE_INIT;
+    g_autoptr (GHashTable) before = NULL;
+    int position = favorites_index (fixture, fixture->bookmark_id);
+    int target_index;
+    double y;
+
+    set_animations (FALSE);
+    set_files (&value, folder, NULL);
+    wait_for_drop_into (fixture, &value, fixture->bookmark_id);
+    before = get_row_tops (fixture);
+
+    y = row_y (fixture, fixture->bookmark_id, 0.1);
+    g_assert_cmpint (peregrine_sidebar_drag_motion (fixture->sidebar, &value, y), ==, GDK_ACTION_COPY);
+    assert_room_from (fixture, before, fixture->bookmark_id);
+
+    /* The pointer is in the gap now: it keeps the drop. */
+    g_assert_cmpint (peregrine_sidebar_get_drop_action (fixture->sidebar, &value, y, NULL, &target_index),
+                     ==, GDK_ACTION_COPY);
+    g_assert_cmpint (target_index, ==, position);
+    g_assert_cmpint (peregrine_sidebar_drag_motion (fixture->sidebar, &value, y), ==, GDK_ACTION_COPY);
+    assert_room_from (fixture, before, fixture->bookmark_id);
+
+    /* The middle of the row, where it is drawn now, takes the folder in:
+     * no gap. */
+    y = row_y (fixture, fixture->bookmark_id, 0.5);
+    g_assert_cmpint (peregrine_sidebar_drag_motion (fixture->sidebar, &value, y), ==, GDK_ACTION_MOVE);
+    assert_room_from (fixture, before, NULL);
+
+    /* Last in Favorites: Locations make room. */
+    y = row_y (fixture, "header:locations", 0.25);
+    g_assert_cmpint (peregrine_sidebar_drag_motion (fixture->sidebar, &value, y), ==, GDK_ACTION_COPY);
+    assert_room_from (fixture, before, "header:locations");
+
+    peregrine_sidebar_drag_leave (fixture->sidebar);
+    assert_room_from (fixture, before, NULL);
+    set_animations (TRUE);
+}
+
+/* A dragged row of Favorites leaves its place, and the rows between it and
+ * where it would go slide to make room there, so the list keeps its height.
+ * Dropped, it is laid out where the gap was, and no row moves. */
+static void
+test_gap_for_dragged_row (Fixture       *fixture,
+                          gconstpointer  user_data)
+{
+    g_autoptr (GFile) second = make_folder (fixture, "second", TRUE);
+    g_autoptr (GFile) third = make_folder (fixture, "third", TRUE);
+    g_autoptr (GFile) fourth = make_folder (fixture, "fourth", TRUE);
+    g_autofree char *second_id = get_bookmark_id (second);
+    g_autofree char *third_id = get_bookmark_id (third);
+    g_autofree char *fourth_id = get_bookmark_id (fourth);
+    g_auto (GValue) value = G_VALUE_INIT;
+    g_autoptr (GHashTable) before = NULL;
+    g_autoptr (GHashTable) drawn = NULL;
+    g_autoptr (GHashTable) after = NULL;
+    g_autoptr (GPtrArray) ids = NULL;
+    int position = favorites_index (fixture, fixture->bookmark_id);
+    double y;
+
+    set_animations (FALSE);
+    before = get_row_tops (fixture);
+    g_assert_cmpuint (get_row_ink (fixture, third_id), >, 0);
+
+    peregrine_sidebar_begin_row_drag (fixture->sidebar, third_id);
+    assert_room_from (fixture, before, NULL);
+    g_assert_true (gtk_widget_has_css_class (GTK_WIDGET (get_row (fixture, third_id)), "peregrine-sidebar-dragged"));
+    g_assert_cmpuint (get_row_ink (fixture, third_id), ==, 0);
+
+    set_dragged_row (&value, fixture, third_id);
+    y = row_y (fixture, fixture->bookmark_id, 0.4);
+    g_assert_cmpint (peregrine_sidebar_drag_motion (fixture->sidebar, &value, y), ==, GDK_ACTION_MOVE);
+    g_assert_cmpfloat_with_epsilon (get_row_offset (fixture, before, "home"), 0, 0.5);
+    g_assert_cmpfloat_with_epsilon (get_row_offset (fixture, before, fixture->bookmark_id), 28, 0.5);
+    g_assert_cmpfloat_with_epsilon (get_row_offset (fixture, before, second_id), 28, 0.5);
+    g_assert_cmpfloat_with_epsilon (get_row_offset (fixture, before, fourth_id), 0, 0.5);
+    g_assert_cmpfloat_with_epsilon (get_row_offset (fixture, before, "header:locations"), 0, 0.5);
+
+    /* Back down past its own place: the rows between close up. */
+    y = row_y (fixture, fourth_id, 0.6);
+    g_assert_cmpint (peregrine_sidebar_drag_motion (fixture->sidebar, &value, y), ==, GDK_ACTION_MOVE);
+    g_assert_cmpfloat_with_epsilon (get_row_offset (fixture, before, second_id), 0, 0.5);
+    g_assert_cmpfloat_with_epsilon (get_row_offset (fixture, before, fourth_id), -28, 0.5);
+    g_assert_cmpfloat_with_epsilon (get_row_offset (fixture, before, "header:locations"), 0, 0.5);
+
+    /* And up again, to drop it above the bookmark. */
+    y = row_y (fixture, fixture->bookmark_id, 0.4);
+    g_assert_cmpint (peregrine_sidebar_drag_motion (fixture->sidebar, &value, y), ==, GDK_ACTION_MOVE);
+    drawn = get_row_tops (fixture);
+    g_assert_true (peregrine_sidebar_drop (fixture->sidebar, &value, y, GDK_ACTION_MOVE));
+    peregrine_sidebar_end_row_drag (fixture->sidebar);
+    ITER_CONTEXT_WHILE (favorites_index (fixture, third_id) != position);
+    ITER_CONTEXT_WHILE (gtk_widget_get_height (GTK_WIDGET (get_row (fixture, third_id))) == 0);
+
+    after = get_row_tops (fixture);
+    ids = get_row_ids (fixture->list_box);
+    for (guint i = 0; i < ids->len; i++)
+    {
+        const char *id = ids->pdata[i];
+        double expected = g_str_equal (id, third_id) ?
+                          *(double *) g_hash_table_lookup (before, fixture->bookmark_id) :
+                          *(double *) g_hash_table_lookup (drawn, id);
+
+        g_assert_cmpfloat_with_epsilon (*(double *) g_hash_table_lookup (after, id), expected, 0.5);
+    }
+    g_assert_false (any_row_has_class (fixture, "peregrine-sidebar-dragged"));
+    g_assert_false (any_row_has_class (fixture, "peregrine-sidebar-shift-down"));
+    g_assert_cmpuint (get_row_ink (fixture, third_id), >, 0);
+    set_animations (TRUE);
+}
+
+/* Over Locations a dragged row has nowhere to go: the gap goes back to its
+ * own place. When the drag ends without a drop, the row comes back. */
+static void
+test_gap_dragged_row_returns (Fixture       *fixture,
+                              gconstpointer  user_data)
+{
+    g_autoptr (GFile) second = make_folder (fixture, "second", TRUE);
+    g_autofree char *second_id = get_bookmark_id (second);
+    g_auto (GValue) value = G_VALUE_INIT;
+    g_autoptr (GHashTable) before = NULL;
+
+    set_animations (FALSE);
+    before = get_row_tops (fixture);
+
+    peregrine_sidebar_begin_row_drag (fixture->sidebar, second_id);
+    set_dragged_row (&value, fixture, second_id);
+    g_assert_cmpint (peregrine_sidebar_drag_motion (fixture->sidebar, &value,
+                                                    row_y (fixture, fixture->bookmark_id, 0.4)),
+                     ==, GDK_ACTION_MOVE);
+    g_assert_cmpfloat_with_epsilon (get_row_offset (fixture, before, fixture->bookmark_id), 28, 0.5);
+
+    g_assert_cmpint (peregrine_sidebar_drag_motion (fixture->sidebar, &value, row_y (fixture, "computer", 0.5)),
+                     ==, 0);
+    assert_room_from (fixture, before, NULL);
+    g_assert_true (gtk_widget_has_css_class (GTK_WIDGET (get_row (fixture, second_id)), "peregrine-sidebar-dragged"));
+
+    peregrine_sidebar_drag_leave (fixture->sidebar);
+    peregrine_sidebar_end_row_drag (fixture->sidebar);
+    assert_room_from (fixture, before, NULL);
+    g_assert_false (any_row_has_class (fixture, "peregrine-sidebar-dragged"));
+    g_assert_cmpuint (get_row_ink (fixture, second_id), >, 0);
+    set_animations (TRUE);
 }
 
 static GtkWidget *
@@ -1458,6 +1702,7 @@ test_install_in_chooser (void)
     g_autoptr (NautilusFile) home_file = load_file (home);
     g_autoptr (GFile) folder = g_file_new_build_filename (test_get_tmp_dir (), "dropped", NULL);
     g_auto (GValue) value = G_VALUE_INIT;
+    g_autofree char *chooser_target = NULL;
     Fixture window_fixture = { 0 };
     Fixture chooser_fixture = { 0 };
     GtkWidget *upstream_sidebar;
@@ -1523,7 +1768,9 @@ test_install_in_chooser (void)
     /* Files dropped on a row are not moved; a folder still becomes a
      * bookmark, beside Home as anywhere in Favorites. */
     g_assert_cmpint (peregrine_sidebar_get_drop_action (chooser_fixture.sidebar, &value,
-                                                        row_y (&chooser_fixture, "home", 0.5), NULL, NULL), ==, 0);
+                                                        row_y (&chooser_fixture, "home", 0.5),
+                                                        &chooser_target, NULL), ==, GDK_ACTION_COPY);
+    g_assert_null (chooser_target);
     g_assert_cmpint (peregrine_sidebar_get_drop_action (chooser_fixture.sidebar, &value,
                                                         row_y (&chooser_fixture, "header:favorites", 0.5),
                                                         NULL, NULL), ==, GDK_ACTION_COPY);
@@ -1778,8 +2025,14 @@ main (int   argc,
                 fixture_set_up, test_drop_file, fixture_tear_down);
     g_test_add ("/peregrine/sidebar/reorder-bookmark", Fixture, NULL,
                 fixture_set_up, test_reorder_bookmark, fixture_tear_down);
-    g_test_add ("/peregrine/sidebar/drop-line-drawn", Fixture, NULL,
-                fixture_set_up, test_drop_line_drawn, fixture_tear_down);
+    g_test_add ("/peregrine/sidebar/reorder-places", Fixture, NULL,
+                fixture_set_up, test_reorder_places, fixture_tear_down);
+    g_test_add ("/peregrine/sidebar/gap-for-folder", Fixture, NULL,
+                fixture_set_up, test_gap_for_folder, fixture_tear_down);
+    g_test_add ("/peregrine/sidebar/gap-for-dragged-row", Fixture, NULL,
+                fixture_set_up, test_gap_for_dragged_row, fixture_tear_down);
+    g_test_add ("/peregrine/sidebar/gap-dragged-row-returns", Fixture, NULL,
+                fixture_set_up, test_gap_dragged_row_returns, fixture_tear_down);
     g_test_add ("/peregrine/sidebar/row-layout", Fixture, NULL,
                 fixture_set_up, test_row_layout, fixture_tear_down);
     g_test_add ("/peregrine/sidebar/row-sizes", Fixture, NULL,

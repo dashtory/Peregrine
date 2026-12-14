@@ -709,10 +709,138 @@ add_header (GPtrArray               *items,
     g_ptr_array_add (items, item_new (section, PEREGRINE_SIDEBAR_ITEM_HEADER, id, label, NULL, NULL));
 }
 
+static PeregrineSidebarItem *
+find_item (GPtrArray  *items,
+           const char *id)
+{
+    for (guint i = 0; i < items->len; i++)
+    {
+        if (g_str_equal (((PeregrineSidebarItem *) items->pdata[i])->id, id))
+        {
+            return items->pdata[i];
+        }
+    }
+
+    return NULL;
+}
+
+static gboolean
+is_bookmark_id (const char *id)
+{
+    return g_str_has_prefix (id, BOOKMARK_ID_PREFIX);
+}
+
+static int
+find_id (GPtrArray  *ids,
+         const char *id)
+{
+    for (guint i = 0; i < ids->len; i++)
+    {
+        if (g_str_equal (ids->pdata[i], id))
+        {
+            return (int) i;
+        }
+    }
+
+    return -1;
+}
+
+/**
+ * peregrine_sidebar_order_favorites:
+ * @ids: the Favorites ids in their usual order: Recent, Starred, Home and
+ *   Trash, then the bookmarks in the GTK bookmarks file's order
+ * @saved: (nullable): the order the user dragged them to
+ *   (`sidebar-favorites-order`)
+ *
+ * Ids in @saved come first, in its order. A system item missing from it
+ * (Recent, once the system keeps recent files again) goes back to its usual
+ * place: before the item that follows it there. A bookmark missing from it
+ * (added by another app, or by Pin to Sidebar) goes last.
+ *
+ * Returns: (transfer full): @ids in the order the sidebar lists them.
+ */
+GStrv
+peregrine_sidebar_order_favorites (const char * const *ids,
+                                   const char * const *saved)
+{
+    g_autoptr (GPtrArray) order = g_ptr_array_new ();
+    guint n_ids = g_strv_length ((GStrv) ids);
+
+    for (guint i = 0; saved != NULL && saved[i] != NULL; i++)
+    {
+        if (g_strv_contains (ids, saved[i]) && find_id (order, saved[i]) < 0)
+        {
+            g_ptr_array_add (order, (gpointer) saved[i]);
+        }
+    }
+
+    /* Last first, so that one missing item can follow another. */
+    for (guint i = n_ids; i-- > 0;)
+    {
+        int before = -1;
+
+        if (is_bookmark_id (ids[i]) || find_id (order, ids[i]) >= 0)
+        {
+            continue;
+        }
+
+        for (guint j = i + 1; j < n_ids && before < 0; j++)
+        {
+            before = find_id (order, ids[j]);
+        }
+        g_ptr_array_insert (order, before, (gpointer) ids[i]);
+    }
+
+    for (guint i = 0; i < n_ids; i++)
+    {
+        if (find_id (order, ids[i]) < 0)
+        {
+            g_ptr_array_add (order, (gpointer) ids[i]);
+        }
+    }
+
+    g_ptr_array_add (order, NULL);
+
+    return g_strdupv ((GStrv) order->pdata);
+}
+
+static int
+strv_index (const char * const *strv,
+            const char         *value)
+{
+    for (int i = 0; strv[i] != NULL; i++)
+    {
+        if (g_str_equal (strv[i], value))
+        {
+            return i;
+        }
+    }
+
+    return -1;
+}
+
+static gint
+compare_by_order (gconstpointer a,
+                  gconstpointer b,
+                  gpointer      user_data)
+{
+    PeregrineSidebarItem *item_a = *(PeregrineSidebarItem **) a;
+    PeregrineSidebarItem *item_b = *(PeregrineSidebarItem **) b;
+    const char * const *order = user_data;
+
+    return strv_index (order, item_a->id) - strv_index (order, item_b->id);
+}
+
 static void
 rebuild (PeregrineSidebarModel *self)
 {
     g_autoptr (GPtrArray) items = g_ptr_array_new_with_free_func (g_object_unref);
+    g_autoptr (GPtrArray) favorites = g_ptr_array_new_with_free_func (g_object_unref);
+    g_autoptr (GStrvBuilder) ids_builder = g_strv_builder_new ();
+    g_auto (GStrv) ids = NULL;
+    g_auto (GStrv) saved = g_settings_get_strv (peregrine_preferences_get (),
+                                                PEREGRINE_PREFERENCES_SIDEBAR_FAVORITES_ORDER);
+    g_auto (GStrv) order = NULL;
     g_autofree char *home_uri = g_filename_to_uri (g_get_home_dir (), NULL, NULL);
     g_autoptr (GIcon) trash_icon = nautilus_trash_monitor_get_symbolic_icon ();
     g_autoptr (GFile) trash = g_file_new_for_uri (SCHEME_TRASH ":///");
@@ -723,19 +851,18 @@ rebuild (PeregrineSidebarModel *self)
      * the GTK bookmarks, which hold the XDG folders too. */
     if (peregrine_sidebar_model_shows_recent ())
     {
-        g_ptr_array_add (items, place_new (PEREGRINE_SIDEBAR_SECTION_DEFAULT, "recent",
-                                           _("Recent"), "document-open-recent-symbolic",
-                                           SCHEME_RECENT ":///"));
+        g_ptr_array_add (favorites, place_new (PEREGRINE_SIDEBAR_SECTION_FAVORITES, "recent",
+                                               _("Recent"), "document-open-recent-symbolic",
+                                               SCHEME_RECENT ":///"));
     }
-    g_ptr_array_add (items, place_new (PEREGRINE_SIDEBAR_SECTION_DEFAULT, "starred",
-                                       _("Starred"), "starred-symbolic", SCHEME_STARRED ":///"));
-    g_ptr_array_add (items, place_new (PEREGRINE_SIDEBAR_SECTION_DEFAULT, "home",
-                                       _("Home"), "user-home-symbolic", home_uri));
-    g_ptr_array_add (items, item_new (PEREGRINE_SIDEBAR_SECTION_DEFAULT,
-                                      PEREGRINE_SIDEBAR_ITEM_PLACE,
-                                      "trash", _("Trash"), trash_icon, trash));
+    g_ptr_array_add (favorites, place_new (PEREGRINE_SIDEBAR_SECTION_FAVORITES, "starred",
+                                           _("Starred"), "starred-symbolic", SCHEME_STARRED ":///"));
+    g_ptr_array_add (favorites, place_new (PEREGRINE_SIDEBAR_SECTION_FAVORITES, "home",
+                                           _("Home"), "user-home-symbolic", home_uri));
+    g_ptr_array_add (favorites, item_new (PEREGRINE_SIDEBAR_SECTION_FAVORITES,
+                                          PEREGRINE_SIDEBAR_ITEM_PLACE,
+                                          "trash", _("Trash"), trash_icon, trash));
 
-    add_header (items, PEREGRINE_SIDEBAR_SECTION_FAVORITES, "header:favorites", P_ ("Favorites"));
     bookmarks = (self->bookmarks != NULL) ?
                 g_list_copy_deep (nautilus_bookmark_list_get_all (self->bookmarks),
                                   (GCopyFunc) g_object_ref, NULL) :
@@ -747,11 +874,27 @@ rebuild (PeregrineSidebarModel *self)
         g_autofree char *id = g_strconcat (BOOKMARK_ID_PREFIX, uri, NULL);
         g_autoptr (GIcon) icon = nautilus_bookmark_get_symbolic_icon (bookmark);
 
-        g_ptr_array_add (items, item_new (PEREGRINE_SIDEBAR_SECTION_FAVORITES,
-                                          PEREGRINE_SIDEBAR_ITEM_BOOKMARK,
-                                          id, nautilus_bookmark_get_name (bookmark),
-                                          icon, nautilus_bookmark_get_location (bookmark)));
+        /* The same folder twice in the file: once, as the ids must be. */
+        if (find_item (favorites, id) != NULL)
+        {
+            continue;
+        }
+        g_ptr_array_add (favorites, item_new (PEREGRINE_SIDEBAR_SECTION_FAVORITES,
+                                              PEREGRINE_SIDEBAR_ITEM_BOOKMARK,
+                                              id, nautilus_bookmark_get_name (bookmark),
+                                              icon, nautilus_bookmark_get_location (bookmark)));
     }
+
+    for (guint i = 0; i < favorites->len; i++)
+    {
+        g_strv_builder_add (ids_builder, ((PeregrineSidebarItem *) favorites->pdata[i])->id);
+    }
+    ids = g_strv_builder_end (ids_builder);
+    order = peregrine_sidebar_order_favorites ((const char * const *) ids, (const char * const *) saved);
+    g_ptr_array_sort_with_data (favorites, compare_by_order, order);
+
+    add_header (items, PEREGRINE_SIDEBAR_SECTION_FAVORITES, "header:favorites", P_ ("Favorites"));
+    g_ptr_array_extend_and_steal (items, g_steal_pointer (&favorites));
 
     /* Locations: the computer first, drives and servers, cloud accounts,
      * then the network. */
@@ -866,6 +1009,9 @@ peregrine_sidebar_model_new (NautilusBookmarkList *bookmarks)
     }
     g_signal_connect_swapped (nautilus_trash_monitor_get (), "trash-state-changed",
                               G_CALLBACK (queue_rebuild), self);
+    g_signal_connect_object (peregrine_preferences_get (),
+                             "changed::" PEREGRINE_PREFERENCES_SIDEBAR_FAVORITES_ORDER,
+                             G_CALLBACK (queue_rebuild), self, G_CONNECT_SWAPPED);
 #ifdef HAVE_CLOUDPROVIDERS
     self->cloud_collector = cloud_providers_collector_dup_singleton ();
     g_signal_connect_swapped (self->cloud_collector, "providers-changed", G_CALLBACK (queue_rebuild), self);

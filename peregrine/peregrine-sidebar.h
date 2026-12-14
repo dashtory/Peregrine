@@ -30,11 +30,18 @@ GdkDragAction       peregrine_sidebar_get_drop_action (PeregrineSidebar       *s
                                                        const GValue           *value,
                                                        double                  y,
                                                        char                  **target_id,
-                                                       int                    *bookmark_index);
+                                                       int                    *favorites_index);
 gboolean            peregrine_sidebar_drop            (PeregrineSidebar       *self,
                                                        const GValue           *value,
                                                        double                  y,
                                                        GdkDragAction           action);
+GdkDragAction       peregrine_sidebar_drag_motion     (PeregrineSidebar       *self,
+                                                       const GValue           *value,
+                                                       double                  y);
+void                peregrine_sidebar_drag_leave      (PeregrineSidebar       *self);
+void                peregrine_sidebar_begin_row_drag  (PeregrineSidebar       *self,
+                                                       const char             *id);
+void                peregrine_sidebar_end_row_drag    (PeregrineSidebar       *self);
 
 void peregrine_sidebar_install (GtkWidget *window,
                                 GtkWidget *upstream_sidebar);

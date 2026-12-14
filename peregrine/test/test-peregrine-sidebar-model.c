@@ -98,19 +98,21 @@ test_sections (void)
     nautilus_bookmark_list_add (bookmarks, second, -1);
     ITER_CONTEXT_WHILE (find_id (items, second_id) < 0);
 
+    /* Favorites, one list: with no saved order, Recent, Starred, Home and
+     * Trash first, in that order, then the bookmarks in theirs. Recent
+     * depends on GVfs, the rest is always there. */
+    g_assert_cmpint (find_id (items, "header:favorites"), ==, 0);
     g_assert_cmpint (find_id (items, "starred"), <, find_id (items, "home"));
     g_assert_cmpint (find_id (items, "home"), <, find_id (items, "trash"));
-    g_assert_cmpint (find_id (items, "trash"), <, find_id (items, "header:favorites"));
     if (find_id (items, "recent") >= 0)
     {
-        g_assert_cmpint (find_id (items, "recent"), ==, 0);
+        g_assert_cmpint (find_id (items, "recent"), ==, 1);
     }
     else
     {
-        g_assert_cmpint (find_id (items, "starred"), ==, 0);
+        g_assert_cmpint (find_id (items, "starred"), ==, 1);
     }
-
-    g_assert_cmpint (find_id (items, "header:favorites") + 1, ==, find_id (items, first_id));
+    g_assert_cmpint (find_id (items, "trash") + 1, ==, find_id (items, first_id));
     g_assert_cmpint (find_id (items, first_id) + 1, ==, find_id (items, second_id));
     g_assert_cmpint (find_id (items, second_id) + 1, ==, find_id (items, "header:locations"));
 
@@ -119,7 +121,7 @@ test_sections (void)
     g_assert_cmpint (find_id (items, "network"), ==, n_items - 1);
 
     home = get_item_by_id (items, "home");
-    g_assert_cmpint (peregrine_sidebar_item_get_section (home), ==, PEREGRINE_SIDEBAR_SECTION_DEFAULT);
+    g_assert_cmpint (peregrine_sidebar_item_get_section (home), ==, PEREGRINE_SIDEBAR_SECTION_FAVORITES);
     g_assert_true (g_file_equal (peregrine_sidebar_item_get_location (home), home_location));
 
     trash = get_item_by_id (items, "trash");
@@ -354,6 +356,49 @@ test_lists (void)
     g_assert_false (peregrine_sidebar_lists (PEREGRINE_SIDEBAR_DRIVE_NONE, TRUE, TRUE, kinds));
 }
 
+static void
+assert_order (const char * const *ids,
+              const char * const *saved,
+              const char         *expected)
+{
+    g_auto (GStrv) order = peregrine_sidebar_order_favorites (ids, saved);
+    g_autofree char *joined = g_strjoinv (" ", order);
+
+    g_assert_cmpstr (joined, ==, expected);
+}
+
+/* The saved order of Favorites, with what is missing from it in its usual
+ * place: a system item where it was, a bookmark last. */
+static void
+test_favorites_order (void)
+{
+    const char *ids[] = { "recent", "starred", "home", "trash", "bookmark:a", "bookmark:b", NULL };
+    const char *no_recent[] = { "starred", "home", "trash", "bookmark:a", "bookmark:b", NULL };
+
+    /* Nothing saved: the usual order. */
+    assert_order (ids, NULL, "recent starred home trash bookmark:a bookmark:b");
+    assert_order (ids, (const char *[]) { NULL }, "recent starred home trash bookmark:a bookmark:b");
+
+    /* Saved, with ids that are gone left out. */
+    assert_order (ids,
+                  (const char *[]) { "bookmark:b", "trash", "gone", "bookmark:a", "home", "starred", "recent", NULL },
+                  "bookmark:b trash bookmark:a home starred recent");
+
+    /* Recent, back when the system keeps recent files again, goes before
+     * what followed it; a bookmark another app added goes last. */
+    assert_order (ids,
+                  (const char *[]) { "bookmark:a", "starred", "home", "trash", NULL },
+                  "bookmark:a recent starred home trash bookmark:b");
+    /* Two missing in a row keep their order. */
+    assert_order (ids,
+                  (const char *[]) { "home", "trash", "bookmark:a", "bookmark:b", NULL },
+                  "recent starred home trash bookmark:a bookmark:b");
+    /* Without Recent in the system, its saved place is skipped. */
+    assert_order (no_recent,
+                  (const char *[]) { "trash", "recent", "home", NULL },
+                  "trash starred home bookmark:a bookmark:b");
+}
+
 int
 main (int   argc,
       char *argv[])
@@ -369,6 +414,7 @@ main (int   argc,
     g_test_add_func ("/peregrine/sidebar-model/forget-hidden-bookmarks", test_forget_hidden_bookmarks);
     g_test_add_func ("/peregrine/sidebar-model/add-to-sidebar", test_add_to_sidebar);
     g_test_add_func ("/peregrine/sidebar-model/lists", test_lists);
+    g_test_add_func ("/peregrine/sidebar-model/favorites-order", test_favorites_order);
 
     return g_test_run ();
 }

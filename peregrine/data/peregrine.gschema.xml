@@ -16,12 +16,17 @@
     <key type="b" name="own-sidebar">
       <default>true</default>
       <summary>Use Peregrine's sidebar</summary>
-      <description>Replaces the sidebar of windows with one in three sections (default places, Favorites, Locations) whose items can be hidden and whose sections can be collapsed. If set to false, windows keep the original sidebar.</description>
+      <description>Replaces the sidebar of windows with one in sections (Favorites, Locations, Other Drives) whose items can be unpinned and whose sections can be collapsed. If set to false, windows keep Nautilus's sidebar.</description>
     </key>
     <key type="as" name="sidebar-hidden-items">
       <default>[]</default>
       <summary>Items hidden from the sidebar</summary>
       <description>Ids of items unpinned from the sidebar, such as "trash", "bookmark:file:///home/user/Music" or "volume:UUID". Only built-in items are kept here: unpinning an ordinary bookmark removes the bookmark.</description>
+    </key>
+    <key type="as" name="sidebar-favorites-order">
+      <default>[]</default>
+      <summary>Order of the sidebar's Favorites</summary>
+      <description>Ids of the Favorites in the order the user dragged them to, such as "home", "trash" or "bookmark:file:///home/user/Music". Items missing from it keep their usual place: Recent, Starred, Home and Trash before the bookmarks, and new bookmarks last. Empty means that usual order.</description>
     </key>
     <key type="as" name="sidebar-collapsed-sections">
       <default>[]</default>
