@@ -5,8 +5,10 @@
 
 peregrine_tests = {
   'test-application-identity': 'displayless',
+  'test-peregrine-defaults': 'displayless',
   'test-peregrine-settings': 'displayless',
   'test-peregrine-tree-move': 'display',
+  'test-peregrine-zoom-standard': 'display',
 }
 
 foreach test_name, suite : peregrine_tests

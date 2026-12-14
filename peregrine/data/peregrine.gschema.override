@@ -1,2 +1,19 @@
 # Peregrine's defaults for keys taken over from Nautilus.
 # peregrine/test/test-peregrine-defaults.c pins every value here.
+
+[io.github.dashtory.Peregrine.preferences]
+# Folders open as icons. Upstream's default too; pinned so that it stays ours.
+default-folder-viewer='icon-view'
+
+[io.github.dashtory.Peregrine.icon-view]
+# Icons of 64px, which show more of a folder at once; upstream opens at 96px.
+default-zoom-level='small-plus'
+
+[io.github.dashtory.Peregrine.list-view]
+# Compact rows with icons of 16px; upstream's are 32px.
+default-zoom-level='small'
+# Folders open in place in the list, as a tree.
+use-tree-view=true
+# The list's columns and their order: Name, Date Modified, Size, Type.
+default-visible-columns=['name', 'date_modified', 'size', 'type']
+default-column-order=['name', 'date_modified', 'size', 'type', 'owner', 'group', 'permissions', 'mime_type', 'where', 'date_modified_with_time', 'date_accessed', 'date_created', 'recency', 'starred']

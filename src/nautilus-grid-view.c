@@ -42,7 +42,7 @@ static const NautilusViewInfo grid_view_info =
     .view_id = NAUTILUS_VIEW_GRID_ID,
     .zoom_level_min = NAUTILUS_GRID_ZOOM_LEVEL_SMALL,
     .zoom_level_max = NAUTILUS_GRID_ZOOM_LEVEL_EXTRA_LARGE,
-    .zoom_level_standard = NAUTILUS_GRID_ZOOM_LEVEL_MEDIUM,
+    .zoom_level_standard = NAUTILUS_GRID_ZOOM_LEVEL_SMALL_PLUS, /* peregrine: a smaller default size, was NAUTILUS_GRID_ZOOM_LEVEL_MEDIUM */
 };
 
 static NautilusViewInfo

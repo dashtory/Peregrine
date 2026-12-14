@@ -177,7 +177,8 @@ run_view_zoom_testcase (GSettings   *view_setting,
         gtk_widget_activate_action (GTK_WIDGET (files_view), "view.zoom-out", NULL);
         g_assert_true (g_action_get_enabled (action_zoom_in));
     }
-    g_assert_true (g_action_get_enabled (action_zoom_standard));
+    /* peregrine: the standard list size is the smallest, was g_assert_true */
+    g_assert_cmpint (g_action_get_enabled (action_zoom_standard), ==, view_info.zoom_level_standard != view_info.zoom_level_min);
     g_assert_cmpint (g_settings_get_enum (view_setting, zoom_setting_key),
                      ==,
                      view_info.zoom_level_min);
@@ -185,7 +186,8 @@ run_view_zoom_testcase (GSettings   *view_setting,
     /* Now set to standard and ensure the standard action becomes disabled */
     gtk_widget_activate_action (GTK_WIDGET (files_view), "view.zoom-standard", NULL);
     g_assert_true (g_action_get_enabled (action_zoom_in));
-    g_assert_true (g_action_get_enabled (action_zoom_out));
+    /* peregrine: the standard list size is the smallest, was g_assert_true */
+    g_assert_cmpint (g_action_get_enabled (action_zoom_out), ==, view_info.zoom_level_standard != view_info.zoom_level_min);
     g_assert_false (g_action_get_enabled (action_zoom_standard));
     g_assert_cmpint (g_settings_get_enum (view_setting, zoom_setting_key),
                      ==,

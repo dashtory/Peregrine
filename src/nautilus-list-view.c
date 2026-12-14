@@ -74,7 +74,7 @@ static const NautilusViewInfo list_view_info =
     .view_id = NAUTILUS_VIEW_LIST_ID,
     .zoom_level_min = NAUTILUS_LIST_ZOOM_LEVEL_SMALL,
     .zoom_level_max = NAUTILUS_LIST_ZOOM_LEVEL_LARGE,
-    .zoom_level_standard = NAUTILUS_LIST_ZOOM_LEVEL_MEDIUM,
+    .zoom_level_standard = NAUTILUS_LIST_ZOOM_LEVEL_SMALL, /* peregrine: a smaller default size, was NAUTILUS_LIST_ZOOM_LEVEL_MEDIUM */
 };
 
 static NautilusViewInfo
