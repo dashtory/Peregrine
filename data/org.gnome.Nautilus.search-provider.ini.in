@@ -1,5 +1,5 @@
 [Shell Search Provider]
 DesktopId=@appid@.desktop
 BusName=@appid@
-ObjectPath=/org/gnome/Nautilus@profile@/SearchProvider
+ObjectPath=@dbus_object_path@@profile@/SearchProvider
 Version=2

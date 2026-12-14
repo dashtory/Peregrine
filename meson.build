@@ -1,16 +1,20 @@
 project(
-  'nautilus',
+  'peregrine',
   'c',
   default_options: [
     'c_std=c11',
     'warning_level=2',
   ],
   # Do not forget when releasing:
-  #  * Set release date in data/org.gnome.Nautilus.metainfo.xml.in.in
-  version: '52.alpha',
+  #  * Add the release to data/org.gnome.Nautilus.metainfo.xml.in.in
+  version: '0.1.0',
   meson_version: '>= 1.1.0',
   license: 'GPL-3.0-or-later',
 )
+
+# The Nautilus release this tree is based on. The extension library keeps
+# reporting it, as extensions check it.
+nautilus_version = '52.alpha'
 
 nautilus_extension_version = '4.1'
 nautilus_extension_major_version = nautilus_extension_version.split('.')[0]
@@ -167,6 +171,15 @@ endif
 #################
 conf = configuration_data()
 
+# Application identity: every name users and the system see comes from here.
+# Names taken over from Nautilus stay as they are: nautilus_* symbols,
+# GResource paths, D-Bus interface names, the extension library.
+base_application_id = 'io.github.dashtory.Peregrine'
+settings_schema_id = 'io.github.dashtory.Peregrine'
+gettext_package = 'peregrine'
+bin_name = 'peregrine'
+user_directory_name = 'peregrine'
+
 profile = get_option('profile')
 app_id_suffix = ''
 
@@ -174,7 +187,8 @@ if get_option('profile') == 'Devel'
   app_id_suffix = '.Devel'
 endif
 
-application_id = 'org.gnome.Nautilus' + app_id_suffix
+application_id = base_application_id + app_id_suffix
+dbus_object_path = '/' + base_application_id.replace('.', '/')
 
 if profile == ''
   # Example: 40.0
@@ -185,12 +199,15 @@ else
 endif
 
 conf.set_quoted('APPLICATION_ID', application_id)
-conf.set_quoted('GETTEXT_PACKAGE', 'nautilus')
+conf.set_quoted('DBUS_OBJECT_PATH', dbus_object_path)
+conf.set_quoted('GETTEXT_PACKAGE', gettext_package)
 conf.set_quoted('LOCALEDIR', join_paths(prefix, localedir))
 conf.set_quoted('NAUTILUS_DATADIR', join_paths(prefix, datadir, 'nautilus'))
 conf.set_quoted('NAUTILUS_EXTENSIONDIR', join_paths(prefix, extensiondir))
 conf.set_quoted('PACKAGE_VERSION', meson.project_version())
 conf.set_quoted('PROFILE', profile)
+conf.set_quoted('SETTINGS_SCHEMA_ID', settings_schema_id)
+conf.set_quoted('USER_DIRECTORY_NAME', user_directory_name)
 conf.set_quoted('VERSION', version_string)
 
 conf.set('HAVE_SELINUX', selinux.found())

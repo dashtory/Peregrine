@@ -337,7 +337,7 @@ libnautilus_dep = declare_dependency(
 )
 
 nautilus = executable(
-  'nautilus',
+  bin_name,
   'nautilus-main.c',
   dependencies: libnautilus_dep,
   install: true,

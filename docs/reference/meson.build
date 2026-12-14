@@ -1,5 +1,5 @@
 toml_data = configuration_data()
-toml_data.set('VERSION', meson.project_version())
+toml_data.set('VERSION', nautilus_version)  # peregrine: the extension API's version
 
 nautilus_toml = configure_file(
   input: 'nautilus.toml.in',

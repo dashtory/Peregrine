@@ -6,6 +6,8 @@
  * Authors: John Sullivan <sullivan@eazel.com>
  */
 
+#include <config.h>
+
 #include "nautilus-file-utilities.h"
 
 #include "nautilus-application.h"
@@ -25,7 +27,6 @@
 #include <unistd.h>
 #include <sys/vfs.h>
 
-#define NAUTILUS_USER_DIRECTORY_NAME "nautilus"
 #define DEFAULT_NAUTILUS_DIRECTORY_MODE (0755)
 
 /* From linux/magic.h */
@@ -86,7 +87,7 @@ nautilus_get_user_directory (void)
     char *user_directory = NULL;
 
     user_directory = g_build_filename (g_get_user_config_dir (),
-                                       NAUTILUS_USER_DIRECTORY_NAME,
+                                       USER_DIRECTORY_NAME,
                                        NULL);
 
     if (!g_file_test (user_directory, G_FILE_TEST_EXISTS))
@@ -111,6 +112,7 @@ nautilus_get_user_directory (void)
  *
  * Return value: the directory path containing nautilus scripts
  **/
+/* Not USER_DIRECTORY_NAME: scripts are shared with Nautilus on purpose. */
 char *
 nautilus_get_scripts_directory_path (void)
 {

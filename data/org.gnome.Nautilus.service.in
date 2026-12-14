@@ -1,4 +1,4 @@
 [D-BUS Service]
 Name=@appid@
-Exec=@bindir@/nautilus --gapplication-service
+Exec=@bindir@/@bin_name@ --gapplication-service
 @systemd_service@

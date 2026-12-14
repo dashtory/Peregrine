@@ -7,6 +7,8 @@
  */
 #define G_LOG_DOMAIN "nautilus-window"
 
+#include <config.h>
+
 #include "nautilus-window-slot.h"
 
 #include "nautilus-application.h"
@@ -1346,7 +1348,7 @@ nautilus_window_slot_init (NautilusWindowSlot *self)
                     self->default_view_id != NAUTILUS_VIEW_GRID_ID))
     {
         g_warning ("Invalid value stored for 'default-folder-viewer' key for "
-                   "the 'org.gnome.nautilus.preferences' schemas. Installed "
+                   "the '" SETTINGS_SCHEMA_ID ".preferences' schemas. Installed "
                    "schemas may be outdated. Falling back to 'list-view'.");
         self->default_view_id = NAUTILUS_VIEW_LIST_ID;
     }

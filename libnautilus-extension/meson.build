@@ -91,5 +91,5 @@ pkgconfig.generate(
     'extensiondir=${libdir}/nautilus/extensions-' + nautilus_extension_major_version,
     'extensions_api_version=' + nautilus_extension_major_version,
   ],
-  version: meson.project_version(),
+  version: nautilus_version,  # peregrine: extensions check Nautilus's version
 )

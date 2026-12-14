@@ -62,7 +62,7 @@
     <name>The GNOME Project</name>
   </developer>
   <provides>
-    <binary>nautilus</binary>
+    <binary>@bin_name@</binary>
     <library>libnautilus-extension.so.4</library>
     <dbus type="user">org.freedesktop.FileManager1</dbus>
     <dbus type="user">org.freedesktop.impl.portal.Request</dbus>

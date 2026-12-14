@@ -18,6 +18,7 @@ po_dir = join_paths(meson.project_source_root(), 'po')
 desktop_conf = configuration_data()
 
 desktop_conf.set('icon', application_id)
+desktop_conf.set('bin_name', bin_name)
 
 desktop = i18n.merge_file(
   input: configure_file(
@@ -44,6 +45,8 @@ desktop_autorun_software = i18n.merge_file(
 appdata_conf = configuration_data()
 
 appdata_conf.set('appid', application_id)
+appdata_conf.set('bin_name', bin_name)
+appdata_conf.set('gettext_package', gettext_package)
 
 release_version = meson.project_version()
 python = find_program('python3', required: false)
@@ -66,11 +69,12 @@ appdata = i18n.merge_file(
   po_dir: po_dir,
 )
 
-systemd_unit_name = (profile == 'Devel' ? 'nautilus-devel' : 'nautilus') + '.service'
+systemd_unit_name = (profile == 'Devel' ? bin_name + '-devel' : bin_name) + '.service'
 
 service_conf = configuration_data()
 service_conf.set('appid', application_id)
 service_conf.set('bindir', join_paths(prefix, bindir))
+service_conf.set('bin_name', bin_name)
 service_conf.set(
   'systemd_service',
   systemd_dep.found() ? 'SystemdService=' + systemd_unit_name : '',
@@ -106,6 +110,7 @@ search_provider_conf = configuration_data()
 
 search_provider_conf.set('appid', application_id)
 search_provider_conf.set('profile', profile)
+search_provider_conf.set('dbus_object_path', dbus_object_path)
 
 configure_file(
   configuration: search_provider_conf,
@@ -114,14 +119,40 @@ configure_file(
   output: f'@application_id@.search-provider.ini',
 )
 
-gnome.compile_schemas(
-  build_by_default: true,
-  depend_files: 'org.gnome.nautilus.gschema.xml',
-)
+# Upstream's schema source keeps its ids, so that it merges cleanly; the
+# installed copy carries the application's.
+schemas_dir = join_paths(datadir, 'glib-2.0', 'schemas')
 
-install_data(
-  'org.gnome.nautilus.gschema.xml',
-  install_dir: join_paths(datadir, 'glib-2.0', 'schemas'),
+gschemas = [
+  custom_target(
+    f'@settings_schema_id@.gschema.xml',
+    input: 'org.gnome.nautilus.gschema.xml',
+    output: f'@settings_schema_id@.gschema.xml',
+    command: [
+      find_program('python3'),
+      files('rename-gschema.py'),
+      '@INPUT@',
+      '@OUTPUT@',
+      settings_schema_id,
+      gettext_package,
+    ],
+    install: true,
+    install_dir: schemas_dir,
+  ),
+]
+
+custom_target(
+  'gschemas.compiled',
+  output: 'gschemas.compiled',
+  command: [
+    find_program('glib-compile-schemas'),
+    '--strict',
+    '--targetdir',
+    meson.current_build_dir(),
+    meson.current_build_dir(),
+  ],
+  depends: gschemas,
+  build_by_default: true,
 )
 
 desktop_file_validate = find_program('desktop-file-validate', required: false)

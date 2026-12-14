@@ -54,7 +54,8 @@ menu app_menu {
     }
 
     item {
-      label: _("_About Files");
+      // peregrine: the application's name
+      label: _("_About Peregrine");
       action: "app.about";
     }
   }
@@ -157,7 +158,8 @@ template $NautilusWindow: Adw.ApplicationWindow {
               }
 
               title-widget: Adw.WindowTitle {
-                title: _("Files");
+                // peregrine: the application's name
+                title: "Peregrine";
               };
 
               [end]
