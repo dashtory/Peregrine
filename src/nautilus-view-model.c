@@ -604,7 +604,7 @@ remove_item_from_store (GListStore       *store,
 
 /* Remove @item from whatever store it is in. Used only as a safety net, when
  * the directory the item lives in is not known, so a linear search is fine. */
-static void
+static gboolean
 remove_item_from_any_store (NautilusViewModel *self,
                             NautilusViewItem  *item)
 {
@@ -614,7 +614,7 @@ remove_item_from_any_store (NautilusViewModel *self,
 
     if (remove_item_from_store (root_store, item))
     {
-        return;
+        return TRUE;
     }
 
     g_hash_table_iter_init (&iter, self->directory_reverse_map);
@@ -622,9 +622,11 @@ remove_item_from_any_store (NautilusViewModel *self,
     {
         if (remove_item_from_store (G_LIST_STORE (store), item))
         {
-            return;
+            return TRUE;
         }
     }
+
+    return FALSE;
 }
 
 void
@@ -676,7 +678,31 @@ nautilus_view_model_remove_items (NautilusViewModel *self,
 
     if (g_hash_table_size (items) > 0)
     {
-        g_warning ("Failed to remove %u item(s)", g_hash_table_size (items));
+        /* Once a folder is gone, its NautilusFile may be a new object, which
+         * does not find the store of the folder's items: look in all of
+         * them, or the rows would stay. */
+        GHashTableIter iter;
+        gpointer item, file;
+        guint lost = 0;
+
+        g_hash_table_iter_init (&iter, items);
+        while (g_hash_table_iter_next (&iter, &item, &file))
+        {
+            forget_item (self, file, item);
+            if (g_hash_table_lookup (self->map_files_to_model, file) == NULL)
+            {
+                forget_directory_contents (self, file);
+            }
+            if (!remove_item_from_any_store (self, item))
+            {
+                lost++;
+            }
+        }
+
+        if (lost > 0)
+        {
+            g_warning ("Failed to remove %u item(s)", lost);
+        }
     }
 }
 
