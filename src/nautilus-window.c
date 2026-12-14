@@ -44,6 +44,7 @@
 #include "nautilus-toolbar.h"
 #include "nautilus-ui-utilities.h"
 #include "nautilus-window-slot.h"
+#include "peregrine/peregrine.h"
 
 static void nautilus_window_initialize_actions (NautilusWindow *window);
 static void nautilus_window_sync_location_widgets (NautilusWindow *window);
@@ -1706,7 +1707,7 @@ nautilus_window_show_about_dialog (NautilusWindow *window)
         debug_info = g_strconcat (_("Currently installed plugins:"), "\n\n",
                                   module_names, "\n\n",
                                   _("For bug testing only, the following command can be used:"), "\n"
-                                  "NAUTILUS_DISABLE_PLUGINS=TRUE nautilus", NULL);
+                                  "NAUTILUS_DISABLE_PLUGINS=TRUE peregrine", NULL); /* peregrine: the binary's name */
     }
 
     dialog = adw_about_dialog_new_from_appdata ("/org/gnome/nautilus/appdata", NULL);
@@ -1721,6 +1722,7 @@ nautilus_window_show_about_dialog (NautilusWindow *window)
     /* Translators should localize the following string which will be displayed at the bottom of
      * the about box to give credit to the translator(s). */
     adw_about_dialog_set_translator_credits (ADW_ABOUT_DIALOG (dialog), _("translator-credits"));
+    peregrine_about_dialog_setup (ADW_ABOUT_DIALOG (dialog)); /* peregrine: Peregrine's credits and links */
 
     adw_dialog_present (dialog, window ? GTK_WIDGET (window) : NULL);
 }

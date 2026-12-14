@@ -43,3 +43,26 @@ peregrine_init (void)
     peregrine_register_resource ();
     load_css ();
 }
+
+/**
+ * peregrine_about_dialog_setup:
+ * @dialog: the About dialog, filled in by upstream
+ *
+ * Puts Peregrine's credits and links in the About dialog. The credits and
+ * the copyright line of Files stay, below Peregrine's.
+ */
+void
+peregrine_about_dialog_setup (AdwAboutDialog *dialog)
+{
+    const char *developers[] =
+    {
+        "Dashtory",
+        _("The GNOME Project"),
+        NULL
+    };
+
+    adw_about_dialog_set_comments (dialog, P_ ("Based on GNOME Files (Nautilus)."));
+    adw_about_dialog_set_copyright (dialog, "© 2026 Peregrine contributors\n© 1999 The Files Authors");
+    adw_about_dialog_set_developers (dialog, developers);
+    adw_about_dialog_set_support_url (dialog, "https://github.com/dashtory/Peregrine/issues");
+}
