@@ -46,7 +46,8 @@
         {
           "type": "git",
           "url": "https://github.com/Exiv2/exiv2.git",
-          "branch": "0.28.x"
+          "tag": "v0.28.9",
+          "commit": "b0859fc61fea5dedfc898aece6b15893ddf4314e"
         }
       ]
     },
@@ -64,7 +65,8 @@
         {
           "type": "git",
           "url": "https://github.com/GNOME/gexiv2.git",
-          "tag": "0.16.0"
+          "tag": "0.16.0",
+          "commit": "33ac4052bb4132e16fdf2bf043cbddca9c716be6"
         }
       ]
     },
@@ -97,7 +99,8 @@
         {
           "type": "git",
           "url": "https://github.com/GNOME/localsearch.git",
-          "branch": "main"
+          "tag": "3.12.0",
+          "commit": "c1f1c74476b381608c9de15a0f29680a9ff5ce3b"
         }
       ]
     },
@@ -116,7 +119,9 @@
       "sources": [
         {
           "type": "git",
-          "url": "https://github.com/GNOME/gnome-desktop.git"
+          "url": "https://github.com/GNOME/gnome-desktop.git",
+          "tag": "51.0",
+          "commit": "fd610b86a526a504a217c5532c47865273c95b10"
         }
       ]
     },
@@ -131,7 +136,8 @@
         {
           "type": "git",
           "url": "https://github.com/GNOME/gnome-autoar.git",
-          "branch": "main"
+          "tag": "0.5.2",
+          "commit": "100b05bd874708aefffc7cc246846ede6946067e"
         }
       ]
     },
@@ -146,7 +152,9 @@
       "sources": [
         {
           "type": "git",
-          "url": "https://github.com/GNOME/libcloudproviders.git"
+          "url": "https://github.com/GNOME/libcloudproviders.git",
+          "tag": "0.4.2",
+          "commit": "fffdc5c391807e8d00b26adf11182ccad4be8350"
         }
       ]
     },
@@ -214,7 +222,7 @@
         {
           "type": "git",
           "url": "https://github.com/GNOME/libgxdp.git",
-          "branch": "main",
+          "commit": "528966b82cfb8c276319aa1436d424b949a274e0",
           "dest": "subprojects/libgxdp"
         }
       ]
