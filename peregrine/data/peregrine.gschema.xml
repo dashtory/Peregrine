@@ -29,9 +29,14 @@
       <description>Ids of the Favorites in the order the user dragged them to, such as "home", "trash" or "bookmark:file:///home/user/Music". Items missing from it keep their usual place: Recent, Starred, Home and Trash before the bookmarks, and new bookmarks last. Empty means that usual order.</description>
     </key>
     <key type="as" name="sidebar-collapsed-sections">
-      <default>[]</default>
+      <default>['other-drives']</default>
       <summary>Collapsed sidebar sections</summary>
-      <description>Sections of the sidebar shown collapsed: "favorites", "locations".</description>
+      <description>Sections of the sidebar shown collapsed: "favorites", "locations", "other-drives".</description>
+    </key>
+    <key type="b" name="sidebar-other-drives">
+      <default>true</default>
+      <summary>Show Other Drives in the sidebar</summary>
+      <description>A third section of the sidebar lists the drives that Locations leaves out: not mounted, unpinned from the sidebar or of a kind turned off. Clicking one that is not mounted mounts it. If set to false, those drives are in the computer view only.</description>
     </key>
     <key type="i" name="sidebar-width">
       <range min="140" max="400"/>

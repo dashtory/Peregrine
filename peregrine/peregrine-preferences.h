@@ -18,6 +18,7 @@ G_BEGIN_DECLS
 #define PEREGRINE_PREFERENCES_SIDEBAR_FAVORITES_ORDER "sidebar-favorites-order"
 #define PEREGRINE_PREFERENCES_SIDEBAR_COLLAPSED_SECTIONS "sidebar-collapsed-sections"
 #define PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_DRIVE_KINDS "sidebar-hidden-drive-kinds"
+#define PEREGRINE_PREFERENCES_SIDEBAR_OTHER_DRIVES "sidebar-other-drives"
 #define PEREGRINE_PREFERENCES_SIDEBAR_WIDTH "sidebar-width"
 
 GSettings *peregrine_preferences_get (void);

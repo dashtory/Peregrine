@@ -205,6 +205,29 @@ add_group (AdwPreferencesPage *page,
     return group;
 }
 
+/* A checkbox for a boolean key, outside the rows that update_rows () sets. */
+static void
+add_key_row (AdwPreferencesGroup *group,
+             const char          *key,
+             const char          *title,
+             const char          *subtitle)
+{
+    AdwActionRow *action_row = ADW_ACTION_ROW (adw_action_row_new ());
+    GtkWidget *check = gtk_check_button_new ();
+
+    adw_preferences_row_set_title (ADW_PREFERENCES_ROW (action_row), title);
+    adw_action_row_set_subtitle (action_row, subtitle);
+    gtk_widget_set_valign (check, GTK_ALIGN_CENTER);
+    adw_action_row_add_prefix (action_row, check);
+    adw_action_row_set_activatable_widget (action_row, check);
+    gtk_accessible_update_relation (GTK_ACCESSIBLE (check),
+                                    GTK_ACCESSIBLE_RELATION_LABELLED_BY, action_row, NULL,
+                                    -1);
+    g_settings_bind (peregrine_preferences_get (), key, check, "active", G_SETTINGS_BIND_DEFAULT);
+    adw_preferences_group_add (group, GTK_WIDGET (action_row));
+}
+
+/* The XDG folders that the sidebar treats as built-in items, a row each. */
 static void
 add_folder_rows (State               *state,
                  AdwPreferencesGroup *group)
@@ -265,7 +288,7 @@ peregrine_sidebar_settings_page_new (NautilusBookmarkList *bookmarks)
     }
 
     group = add_group (page, P_ ("Locations"),
-                       P_ ("A drive removed from the sidebar stays in the computer view."));
+                       P_ ("A drive unpinned from the sidebar moves to Other Drives."));
     add_row (state, group, ROW_ITEM, "computer", NULL,
              peregrine_computer_get_name (), P_ ("This Computer"));
     add_row (state, group, ROW_DRIVE_KIND, "internal", NULL,
@@ -281,6 +304,10 @@ peregrine_sidebar_settings_page_new (NautilusBookmarkList *bookmarks)
              P_ ("Cloud Storage"), P_ ("Folders kept in sync by cloud apps"));
 #endif
     add_row (state, group, ROW_ITEM, "network", NULL, _("Network"), NULL);
+
+    group = add_group (page, P_ ("Other Drives"), NULL);
+    add_key_row (group, PEREGRINE_PREFERENCES_SIDEBAR_OTHER_DRIVES, P_ ("Show Other Drives"),
+                 P_ ("Drives not in Locations: not mounted, removed or of a kind turned off"));
 
     g_signal_connect_object (settings, "changed::" PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_ITEMS,
                              G_CALLBACK (update_rows), page, G_CONNECT_SWAPPED);

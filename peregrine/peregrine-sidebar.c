@@ -71,6 +71,7 @@ struct _PeregrineSidebar
     GStrv hidden_items;
     GStrv collapsed_sections;
     GStrv hidden_drive_kinds;
+    gboolean other_drives;
 
     /* A section sliding closed: its rows go when the animation ends. */
     guint collapse_timeout_id;
@@ -132,6 +133,11 @@ section_name (PeregrineSidebarSection section)
             return "favorites";
         }
 
+        case PEREGRINE_SIDEBAR_SECTION_OTHER_DRIVES:
+        {
+            return "other-drives";
+        }
+
         case PEREGRINE_SIDEBAR_SECTION_LOCATIONS:
         default:
         {
@@ -162,6 +168,13 @@ filter_item (gpointer object,
 {
     PeregrineSidebar *self = user_data;
     PeregrineSidebarItem *item = object;
+    PeregrineSidebarSection section = peregrine_sidebar_item_get_section (item);
+
+    /* Other Drives can be turned off in Settings. */
+    if (section == PEREGRINE_SIDEBAR_SECTION_OTHER_DRIVES && !self->other_drives)
+    {
+        return FALSE;
+    }
 
     if (peregrine_sidebar_item_get_kind (item) == PEREGRINE_SIDEBAR_ITEM_HEADER)
     {
@@ -173,9 +186,15 @@ filter_item (gpointer object,
         return FALSE;
     }
 
-    if (is_collapsed (self, peregrine_sidebar_item_get_section (item)))
+    if (is_collapsed (self, section))
     {
         return FALSE;
+    }
+
+    /* The model put there the drives that Locations leaves out. */
+    if (section == PEREGRINE_SIDEBAR_SECTION_OTHER_DRIVES)
+    {
+        return TRUE;
     }
 
     /* Unmounted volumes, removed items and kinds turned off are left to the
@@ -262,6 +281,7 @@ on_settings_changed (PeregrineSidebar *self)
     self->hidden_items = g_settings_get_strv (settings, PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_ITEMS);
     self->collapsed_sections = g_settings_get_strv (settings, PEREGRINE_PREFERENCES_SIDEBAR_COLLAPSED_SECTIONS);
     self->hidden_drive_kinds = g_settings_get_strv (settings, PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_DRIVE_KINDS);
+    self->other_drives = g_settings_get_boolean (settings, PEREGRINE_PREFERENCES_SIDEBAR_OTHER_DRIVES);
 
     if (self->filter == NULL)
     {
@@ -682,6 +702,12 @@ create_row (gpointer object,
         {
             gboolean show_unmount, show_eject;
 
+            /* Dimmed while not mounted, as in the computer view. */
+            if (peregrine_sidebar_item_get_mount (item) == NULL)
+            {
+                gtk_widget_add_css_class (row, "peregrine-sidebar-unmounted");
+            }
+
             check_unmount_and_eject (item, &show_unmount, &show_eject);
             if (show_unmount || show_eject)
             {
@@ -1086,6 +1112,25 @@ remove_from_sidebar (PeregrineSidebar     *self,
                                        peregrine_sidebar_item_get_id (item), TRUE);
 }
 
+/* "Pin to Sidebar" in Other Drives: a drive the user removed goes back to
+ * Locations, at once if it is mounted. */
+static gboolean
+can_add_to_sidebar (PeregrineSidebar     *self,
+                    PeregrineSidebarItem *item)
+{
+    return peregrine_sidebar_item_get_section (item) == PEREGRINE_SIDEBAR_SECTION_OTHER_DRIVES &&
+           g_strv_contains ((const char * const *) self->hidden_items, peregrine_sidebar_item_get_id (item)) &&
+           peregrine_sidebar_kind_is_shown (item, (const char * const *) self->hidden_drive_kinds);
+}
+
+static void
+add_to_sidebar (PeregrineSidebar     *self,
+                PeregrineSidebarItem *item)
+{
+    peregrine_preferences_set_in_strv (PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_ITEMS,
+                                       peregrine_sidebar_item_get_id (item), FALSE);
+}
+
 /* Actions. They name their item by id, so a menu stays right through a
  * rebuild of the model while it is open. */
 
@@ -1114,6 +1159,7 @@ ITEM_ACTION (action_open, open_item (self, item, NAUTILUS_OPEN_FLAG_NORMAL))
 ITEM_ACTION (action_open_tab, open_item (self, item, NAUTILUS_OPEN_FLAG_NEW_TAB))
 ITEM_ACTION (action_open_window, open_item (self, item, NAUTILUS_OPEN_FLAG_NEW_WINDOW))
 ITEM_ACTION (action_remove, remove_from_sidebar (self, item))
+ITEM_ACTION (action_add, add_to_sidebar (self, item))
 ITEM_ACTION (action_rename, rename_bookmark (self, item))
 ITEM_ACTION (action_mount, open_item (self, item, NAUTILUS_OPEN_FLAG_NORMAL))
 ITEM_ACTION (action_unmount, do_unmount (self, item))
@@ -1222,6 +1268,7 @@ static const GActionEntry action_entries[] =
     { .name = "open-tab", .activate = action_open_tab, .parameter_type = "s" },
     { .name = "open-window", .activate = action_open_window, .parameter_type = "s" },
     { .name = "remove", .activate = action_remove, .parameter_type = "s" },
+    { .name = "add", .activate = action_add, .parameter_type = "s" },
     { .name = "rename", .activate = action_rename, .parameter_type = "s" },
     { .name = "mount", .activate = action_mount, .parameter_type = "s" },
     { .name = "unmount", .activate = action_unmount, .parameter_type = "s" },
@@ -1443,7 +1490,16 @@ peregrine_sidebar_get_item_menu (PeregrineSidebar *self,
         append_item_action (drive_section, _("Format…"), "format", id);
     }
 
-    append_item_action (remove_section, P_ ("_Unpin from Sidebar"), "remove", id);
+    /* Other Drives are not in the sidebar's own list: they can only be
+     * added back. */
+    if (peregrine_sidebar_item_get_section (item) != PEREGRINE_SIDEBAR_SECTION_OTHER_DRIVES)
+    {
+        append_item_action (remove_section, P_ ("_Unpin from Sidebar"), "remove", id);
+    }
+    else if (can_add_to_sidebar (self, item))
+    {
+        append_item_action (remove_section, P_ ("Pin to Side_bar"), "add", id);
+    }
 
     if (location != NULL &&
         (g_file_is_native (location) || g_file_has_uri_scheme (location, SCHEME_TRASH) || mount != NULL))

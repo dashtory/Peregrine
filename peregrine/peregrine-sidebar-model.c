@@ -25,6 +25,9 @@
 
 #define BOOKMARK_ID_PREFIX "bookmark:"
 
+/* Volumes that tests list as if the volume monitor had them. */
+static GList *test_volumes;
+
 /* Item */
 
 struct _PeregrineSidebarItem
@@ -297,6 +300,26 @@ peregrine_sidebar_lists (PeregrineSidebarDriveKind drive_kind,
 }
 
 /**
+ * peregrine_sidebar_section_for_drive:
+ *
+ * A drive that Locations does not list (peregrine_sidebar_lists ())
+ * goes to Other Drives: unmounted, removed by the user or of a kind turned
+ * off.
+ *
+ * Returns: the section of a drive item.
+ */
+PeregrineSidebarSection
+peregrine_sidebar_section_for_drive (PeregrineSidebarDriveKind drive_kind,
+                                     gboolean                  mounted,
+                                     gboolean                  removed,
+                                     const char * const       *hidden_kinds)
+{
+    return peregrine_sidebar_lists (drive_kind, mounted, removed, hidden_kinds) ?
+           PEREGRINE_SIDEBAR_SECTION_LOCATIONS :
+           PEREGRINE_SIDEBAR_SECTION_OTHER_DRIVES;
+}
+
+/**
  * peregrine_sidebar_kind_is_shown:
  *
  * Returns: whether the kind of @item is on in Settings: always for items
@@ -436,6 +459,15 @@ peregrine_sidebar_get_drives (void)
             g_ptr_array_add (drives, item);
         }
     }
+    for (GList *l = test_volumes; l != NULL; l = l->next)
+    {
+        PeregrineSidebarItem *item = peregrine_sidebar_item_new_for_volume (l->data);
+
+        if (item != NULL)
+        {
+            g_ptr_array_add (drives, item);
+        }
+    }
 
     for (GList *l = mounts; l != NULL; l = l->next)
     {
@@ -474,14 +506,26 @@ peregrine_sidebar_get_drives (void)
     return g_steal_pointer (&drives);
 }
 
+/* Drives that Locations lists go to @items, the others to @others, for
+ * Other Drives. */
 static void
-add_drives (GPtrArray *items)
+add_drives (GPtrArray *items,
+            GPtrArray *others)
 {
+    GSettings *settings = peregrine_preferences_get ();
     g_autoptr (GPtrArray) drives = peregrine_sidebar_get_drives ();
+    g_auto (GStrv) hidden_items = g_settings_get_strv (settings, PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_ITEMS);
+    g_auto (GStrv) hidden_kinds = g_settings_get_strv (settings, PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_DRIVE_KINDS);
 
     for (guint i = 0; i < drives->len; i++)
     {
-        g_ptr_array_add (items, g_object_ref (drives->pdata[i]));
+        PeregrineSidebarItem *item = drives->pdata[i];
+
+        item->section = peregrine_sidebar_section_for_drive (item->drive_kind, item->mount != NULL,
+                                                             g_strv_contains ((const char * const *) hidden_items, item->id),
+                                                             (const char * const *) hidden_kinds);
+        g_ptr_array_add ((item->section == PEREGRINE_SIDEBAR_SECTION_LOCATIONS) ? items : others,
+                         g_object_ref (item));
     }
 }
 
@@ -845,6 +889,7 @@ rebuild (PeregrineSidebarModel *self)
     g_autoptr (GIcon) trash_icon = nautilus_trash_monitor_get_symbolic_icon ();
     g_autoptr (GFile) trash = g_file_new_for_uri (SCHEME_TRASH ":///");
     g_autolist (NautilusBookmark) bookmarks = NULL;
+    g_autoptr (GPtrArray) others = g_ptr_array_new_with_free_func (g_object_unref);
 
     /* Favorites, one list: the places, whose labels are upstream's sidebar
      * strings so that their translations come from upstream's domain, and
@@ -902,13 +947,21 @@ rebuild (PeregrineSidebarModel *self)
     g_ptr_array_add (items, place_new (PEREGRINE_SIDEBAR_SECTION_LOCATIONS, "computer",
                                        peregrine_computer_get_name (), "computer-symbolic",
                                        PEREGRINE_COMPUTER_VIEW_URI));
-    add_drives (items);
+    add_drives (items, others);
 #ifdef HAVE_CLOUDPROVIDERS
     add_cloud_accounts (self, items);
 #endif
     g_ptr_array_add (items, place_new (PEREGRINE_SIDEBAR_SECTION_LOCATIONS, "network",
                                        _("Network"), "network-computer-symbolic",
                                        SCHEME_NETWORK_VIEW ":///"));
+
+    /* Other Drives: the drives that Locations leaves out, mounted or not.
+     * No header without any. */
+    if (others->len > 0)
+    {
+        add_header (items, PEREGRINE_SIDEBAR_SECTION_OTHER_DRIVES, "header:other-drives", P_ ("Other Drives"));
+        g_ptr_array_extend_and_steal (items, g_steal_pointer (&others));
+    }
 
     g_list_store_splice (self->items, 0, g_list_model_get_n_items (G_LIST_MODEL (self->items)),
                          items->pdata, items->len);
@@ -1012,6 +1065,17 @@ peregrine_sidebar_model_new (NautilusBookmarkList *bookmarks)
     g_signal_connect_object (peregrine_preferences_get (),
                              "changed::" PEREGRINE_PREFERENCES_SIDEBAR_FAVORITES_ORDER,
                              G_CALLBACK (queue_rebuild), self, G_CONNECT_SWAPPED);
+    /* A drive moves between Locations and Other Drives. */
+    g_signal_connect_object (peregrine_preferences_get (),
+                             "changed::" PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_ITEMS,
+                             G_CALLBACK (queue_rebuild), self, G_CONNECT_SWAPPED);
+    g_signal_connect_object (peregrine_preferences_get (),
+                             "changed::" PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_DRIVE_KINDS,
+                             G_CALLBACK (queue_rebuild), self, G_CONNECT_SWAPPED);
+    for (GList *l = test_volumes; l != NULL; l = l->next)
+    {
+        g_signal_connect_object (l->data, "changed", G_CALLBACK (queue_rebuild), self, G_CONNECT_SWAPPED);
+    }
 #ifdef HAVE_CLOUDPROVIDERS
     self->cloud_collector = cloud_providers_collector_dup_singleton ();
     g_signal_connect_swapped (self->cloud_collector, "providers-changed", G_CALLBACK (queue_rebuild), self);
@@ -1195,4 +1259,17 @@ peregrine_sidebar_get_folder_id (GFile *location)
 
     uri = g_file_get_uri (location);
     return g_strconcat (BOOKMARK_ID_PREFIX, uri, NULL);
+}
+
+/**
+ * peregrine_sidebar_model_add_volume_for_test:
+ * @volume: a volume to list as if the volume monitor had it
+ *
+ * Models made afterwards list it, and rebuild when it emits "changed", as
+ * the volume monitor's "volume-changed" makes them.
+ */
+void
+peregrine_sidebar_model_add_volume_for_test (GVolume *volume)
+{
+    test_volumes = g_list_append (test_volumes, g_object_ref (volume));
 }

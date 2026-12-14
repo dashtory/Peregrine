@@ -356,6 +356,27 @@ test_lists (void)
     g_assert_false (peregrine_sidebar_lists (PEREGRINE_SIDEBAR_DRIVE_NONE, TRUE, TRUE, kinds));
 }
 
+/* A drive goes to Locations exactly when Locations lists it, to Other
+ * Drives otherwise. */
+static void
+test_section_for_drive (void)
+{
+    const char *kinds[] = { "internal", NULL };
+
+    g_assert_cmpint (peregrine_sidebar_section_for_drive (PEREGRINE_SIDEBAR_DRIVE_EXTERNAL, TRUE, FALSE, kinds),
+                     ==, PEREGRINE_SIDEBAR_SECTION_LOCATIONS);
+    g_assert_cmpint (peregrine_sidebar_section_for_drive (PEREGRINE_SIDEBAR_DRIVE_EXTERNAL, FALSE, FALSE, kinds),
+                     ==, PEREGRINE_SIDEBAR_SECTION_OTHER_DRIVES);
+    g_assert_cmpint (peregrine_sidebar_section_for_drive (PEREGRINE_SIDEBAR_DRIVE_EXTERNAL, TRUE, TRUE, kinds),
+                     ==, PEREGRINE_SIDEBAR_SECTION_OTHER_DRIVES);
+    g_assert_cmpint (peregrine_sidebar_section_for_drive (PEREGRINE_SIDEBAR_DRIVE_INTERNAL, TRUE, FALSE, kinds),
+                     ==, PEREGRINE_SIDEBAR_SECTION_OTHER_DRIVES);
+    g_assert_cmpint (peregrine_sidebar_section_for_drive (PEREGRINE_SIDEBAR_DRIVE_INTERNAL, FALSE, FALSE, kinds),
+                     ==, PEREGRINE_SIDEBAR_SECTION_OTHER_DRIVES);
+    g_assert_cmpint (peregrine_sidebar_section_for_drive (PEREGRINE_SIDEBAR_DRIVE_SERVER, TRUE, FALSE, kinds),
+                     ==, PEREGRINE_SIDEBAR_SECTION_LOCATIONS);
+}
+
 static void
 assert_order (const char * const *ids,
               const char * const *saved,
@@ -414,6 +435,7 @@ main (int   argc,
     g_test_add_func ("/peregrine/sidebar-model/forget-hidden-bookmarks", test_forget_hidden_bookmarks);
     g_test_add_func ("/peregrine/sidebar-model/add-to-sidebar", test_add_to_sidebar);
     g_test_add_func ("/peregrine/sidebar-model/lists", test_lists);
+    g_test_add_func ("/peregrine/sidebar-model/section-for-drive", test_section_for_drive);
     g_test_add_func ("/peregrine/sidebar-model/favorites-order", test_favorites_order);
 
     return g_test_run ();

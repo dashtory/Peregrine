@@ -113,6 +113,7 @@ reset_sidebar_keys (void)
     g_settings_reset (settings, PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_ITEMS);
     g_settings_reset (settings, PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_DRIVE_KINDS);
     g_settings_reset (settings, PEREGRINE_PREFERENCES_OWN_SIDEBAR);
+    g_settings_reset (settings, PEREGRINE_PREFERENCES_SIDEBAR_OTHER_DRIVES);
 }
 
 /* The dialog gets a Sidebar page whose checkboxes are the sidebar's keys,
@@ -191,6 +192,15 @@ test_sidebar_page (void)
     gtk_check_button_set_active (check, TRUE);
     g_assert_false (key_has (PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_DRIVE_KINDS, "cloud"));
 #endif
+
+    /* Other Drives, shown by default. */
+    check = find_check (sidebar_page, "Show Other Drives");
+    g_assert_nonnull (check);
+    g_assert_true (gtk_check_button_get_active (check));
+    gtk_check_button_set_active (check, FALSE);
+    g_assert_false (g_settings_get_boolean (settings, PEREGRINE_PREFERENCES_SIDEBAR_OTHER_DRIVES));
+    g_settings_set_boolean (settings, PEREGRINE_PREFERENCES_SIDEBAR_OTHER_DRIVES, TRUE);
+    g_assert_true (gtk_check_button_get_active (check));
 
     /* With upstream's sidebar in windows, the page has nothing to set. */
     g_settings_set_boolean (settings, PEREGRINE_PREFERENCES_OWN_SIDEBAR, FALSE);

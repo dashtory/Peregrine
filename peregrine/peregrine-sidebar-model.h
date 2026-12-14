@@ -20,6 +20,7 @@ typedef enum
 {
     PEREGRINE_SIDEBAR_SECTION_FAVORITES,
     PEREGRINE_SIDEBAR_SECTION_LOCATIONS,
+    PEREGRINE_SIDEBAR_SECTION_OTHER_DRIVES,
 } PeregrineSidebarSection;
 
 typedef enum
@@ -85,19 +86,25 @@ PeregrineSidebarItem      *peregrine_sidebar_find_place           (GPtrArray    
                                                                    GFile                     *location);
 PeregrineSidebarItem      *peregrine_sidebar_item_new_for_volume  (GVolume                   *volume);
 
-gboolean peregrine_sidebar_lists          (PeregrineSidebarDriveKind  drive_kind,
-                                           gboolean                   mounted,
-                                           gboolean                   removed,
-                                           const char * const        *hidden_kinds);
-gboolean peregrine_sidebar_kind_is_shown  (PeregrineSidebarItem      *item,
-                                           const char * const        *hidden_kinds);
-gboolean peregrine_sidebar_item_is_listed (PeregrineSidebarItem      *item,
-                                           const char * const        *hidden_items,
-                                           const char * const        *hidden_kinds);
+gboolean                peregrine_sidebar_lists             (PeregrineSidebarDriveKind  drive_kind,
+                                                             gboolean                   mounted,
+                                                             gboolean                   removed,
+                                                             const char * const        *hidden_kinds);
+PeregrineSidebarSection peregrine_sidebar_section_for_drive (PeregrineSidebarDriveKind  drive_kind,
+                                                             gboolean                   mounted,
+                                                             gboolean                   removed,
+                                                             const char * const        *hidden_kinds);
+gboolean                peregrine_sidebar_kind_is_shown     (PeregrineSidebarItem      *item,
+                                                             const char * const        *hidden_kinds);
+gboolean                peregrine_sidebar_item_is_listed    (PeregrineSidebarItem      *item,
+                                                             const char * const        *hidden_items,
+                                                             const char * const        *hidden_kinds);
 
 GPtrArray *peregrine_sidebar_get_system_folders      (void);
 gboolean   peregrine_sidebar_is_system_folder        (GFile *location);
 char      *peregrine_sidebar_get_folder_id           (GFile *location);
 void       peregrine_sidebar_forget_hidden_bookmarks (void);
+
+void peregrine_sidebar_model_add_volume_for_test (GVolume *volume);
 
 G_END_DECLS

@@ -262,6 +262,7 @@ fixture_tear_down (Fixture       *fixture,
     }
     g_settings_reset (settings, PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_ITEMS);
     g_settings_reset (settings, PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_DRIVE_KINDS);
+    g_settings_reset (settings, PEREGRINE_PREFERENCES_SIDEBAR_COLLAPSED_SECTIONS);
     WAIT_FOR (find_row (fixture, fixture->id) == NULL);
 
     gtk_window_destroy (fixture->window);
@@ -444,6 +445,11 @@ test_hide (Fixture       *fixture,
     gtk_widget_activate_action (GTK_WIDGET (fixture->sidebar), "peregrine-sidebar.remove", "s", fixture->id);
     WAIT_FOR (find_row (fixture, fixture->id) == NULL);
     g_assert_nonnull (find_row (fixture, other_id));
+    /* Other Drives holds drives only: open, it does not show the
+     * account. */
+    peregrine_preferences_set_in_strv (PEREGRINE_PREFERENCES_SIDEBAR_COLLAPSED_SECTIONS,
+                                       "other-drives", FALSE);
+    g_assert_null (find_row (fixture, fixture->id));
 
     g_settings_reset (settings, PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_ITEMS);
     WAIT_FOR (find_row (fixture, fixture->id) != NULL);

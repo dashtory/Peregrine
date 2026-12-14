@@ -81,6 +81,13 @@ placessidebar.peregrine-sidebar row.peregrine-sidebar-header.peregrine-sidebar-c
   -gtk-icon-transform: rotate(90deg);
 }
 
+/* A drive that is not mounted, in Other Drives: dimmed as the computer
+ * view dims it (hidden-file in upstream's style.css). */
+placessidebar.peregrine-sidebar row.peregrine-sidebar-unmounted > revealer > box > image,
+placessidebar.peregrine-sidebar row.peregrine-sidebar-unmounted > revealer > box > label {
+  opacity: 0.55;
+}
+
 /* A cloud account's sync status, in the eject button's place, size and
  * tone. */
 placessidebar.peregrine-sidebar image.peregrine-sidebar-status {
