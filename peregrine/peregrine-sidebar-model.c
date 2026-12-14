@@ -361,8 +361,14 @@ struct _PeregrineSidebarModel
 
 G_DEFINE_FINAL_TYPE (PeregrineSidebarModel, peregrine_sidebar_model, G_TYPE_OBJECT)
 
-static gboolean
-should_show_recent (void)
+/**
+ * peregrine_sidebar_model_shows_recent:
+ *
+ * Returns: whether the sidebar lists Recent: only while the system keeps
+ *   recent files and offers their location.
+ */
+gboolean
+peregrine_sidebar_model_shows_recent (void)
 {
     GtkSettings *settings = gtk_settings_get_default ();
     const char * const *schemes = g_vfs_get_supported_uri_schemes (g_vfs_get_default ());
@@ -397,7 +403,7 @@ rebuild (PeregrineSidebarModel *self)
     /* Favorites, one list: the places, whose labels are upstream's sidebar
      * strings so that their translations come from upstream's domain, and
      * the GTK bookmarks, which hold the XDG folders too. */
-    if (should_show_recent ())
+    if (peregrine_sidebar_model_shows_recent ())
     {
         g_ptr_array_add (items, place_new (PEREGRINE_SIDEBAR_SECTION_DEFAULT, "recent",
                                            _("Recent"), "document-open-recent-symbolic",

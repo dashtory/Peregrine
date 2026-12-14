@@ -67,6 +67,8 @@ NautilusBookmarkList  *peregrine_sidebar_model_get_bookmarks (PeregrineSidebarMo
 PeregrineSidebarItem  *peregrine_sidebar_model_find          (PeregrineSidebarModel *self,
                                                               const char            *id);
 
+gboolean peregrine_sidebar_model_shows_recent (void);
+
 PeregrineSidebarDriveKind  peregrine_sidebar_classify_drive       (gboolean                  is_network,
                                                                    gboolean                  media_removable,
                                                                    gboolean                  external);

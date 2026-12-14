@@ -21,6 +21,10 @@ G_BEGIN_DECLS
 
 GSettings *peregrine_preferences_get (void);
 
+void peregrine_preferences_set_in_strv (const char *key,
+                                        const char *value,
+                                        gboolean    present);
+
 void peregrine_preferences_dialog_setup (AdwPreferencesDialog *dialog);
 
 G_END_DECLS

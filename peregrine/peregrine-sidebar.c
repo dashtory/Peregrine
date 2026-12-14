@@ -247,32 +247,6 @@ on_settings_changed (PeregrineSidebar *self)
     update_headers (self);
 }
 
-static void
-set_in_strv_setting (const char *key,
-                     const char *value,
-                     gboolean    present)
-{
-    GSettings *settings = peregrine_preferences_get ();
-    g_auto (GStrv) current = g_settings_get_strv (settings, key);
-    g_autoptr (GStrvBuilder) builder = g_strv_builder_new ();
-    g_auto (GStrv) updated = NULL;
-
-    for (guint i = 0; current[i] != NULL; i++)
-    {
-        if (g_strcmp0 (current[i], value) != 0)
-        {
-            g_strv_builder_add (builder, current[i]);
-        }
-    }
-    if (present)
-    {
-        g_strv_builder_add (builder, value);
-    }
-
-    updated = g_strv_builder_end (builder);
-    g_settings_set_strv (settings, key, (const char * const *) updated);
-}
-
 /* Collapsing and expanding a section */
 
 /* Slides the rows of @section open or closed. Returns whether it has any. */
@@ -309,8 +283,8 @@ finish_collapse (PeregrineSidebar *self)
     }
 
     g_clear_handle_id (&self->collapse_timeout_id, g_source_remove);
-    set_in_strv_setting (PEREGRINE_PREFERENCES_SIDEBAR_COLLAPSED_SECTIONS,
-                         section_name (self->collapsing_section), TRUE);
+    peregrine_preferences_set_in_strv (PEREGRINE_PREFERENCES_SIDEBAR_COLLAPSED_SECTIONS,
+                                       section_name (self->collapsing_section), TRUE);
 }
 
 static gboolean
@@ -319,8 +293,8 @@ on_collapse_timeout (gpointer user_data)
     PeregrineSidebar *self = user_data;
 
     self->collapse_timeout_id = 0;
-    set_in_strv_setting (PEREGRINE_PREFERENCES_SIDEBAR_COLLAPSED_SECTIONS,
-                         section_name (self->collapsing_section), TRUE);
+    peregrine_preferences_set_in_strv (PEREGRINE_PREFERENCES_SIDEBAR_COLLAPSED_SECTIONS,
+                                       section_name (self->collapsing_section), TRUE);
 
     return G_SOURCE_REMOVE;
 }
@@ -365,13 +339,13 @@ toggle_section (PeregrineSidebar        *self,
         self->revealing_section = section;
         g_clear_handle_id (&self->reveal_idle_id, g_source_remove);
         self->reveal_idle_id = g_idle_add_once (on_reveal_idle, self);
-        set_in_strv_setting (PEREGRINE_PREFERENCES_SIDEBAR_COLLAPSED_SECTIONS, section_name (section), FALSE);
+        peregrine_preferences_set_in_strv (PEREGRINE_PREFERENCES_SIDEBAR_COLLAPSED_SECTIONS, section_name (section), FALSE);
         return;
     }
 
     if (!get_animations_enabled (GTK_WIDGET (self->list_box)) || !reveal_section (self, section, FALSE))
     {
-        set_in_strv_setting (PEREGRINE_PREFERENCES_SIDEBAR_COLLAPSED_SECTIONS, section_name (section), TRUE);
+        peregrine_preferences_set_in_strv (PEREGRINE_PREFERENCES_SIDEBAR_COLLAPSED_SECTIONS, section_name (section), TRUE);
         return;
     }
 
@@ -1069,8 +1043,8 @@ lookup_item (PeregrineSidebar *self,
 ITEM_ACTION (action_open, open_item (self, item, NAUTILUS_OPEN_FLAG_NORMAL))
 ITEM_ACTION (action_open_tab, open_item (self, item, NAUTILUS_OPEN_FLAG_NEW_TAB))
 ITEM_ACTION (action_open_window, open_item (self, item, NAUTILUS_OPEN_FLAG_NEW_WINDOW))
-ITEM_ACTION (action_hide, set_in_strv_setting (PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_ITEMS,
-                                               peregrine_sidebar_item_get_id (item), TRUE))
+ITEM_ACTION (action_hide, peregrine_preferences_set_in_strv (PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_ITEMS,
+                                                             peregrine_sidebar_item_get_id (item), TRUE))
 ITEM_ACTION (action_remove_bookmark, remove_bookmark (self, item))
 ITEM_ACTION (action_rename, rename_bookmark (self, item))
 ITEM_ACTION (action_mount, open_item (self, item, NAUTILUS_OPEN_FLAG_NORMAL))

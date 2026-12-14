@@ -8,6 +8,10 @@
 
 #include "peregrine-preferences.h"
 
+#include "nautilus-application.h"
+
+#include "peregrine-sidebar-settings.h"
+
 #define PREFERENCES_UI_RESOURCE "/io/github/dashtory/Peregrine/ui/peregrine-preferences.ui"
 
 /**
@@ -32,6 +36,40 @@ peregrine_preferences_get (void)
 }
 
 /**
+ * peregrine_preferences_set_in_strv:
+ * @key: a string-list key of the `.extra` schema
+ * @value: the string to add or take out
+ * @present: whether @value should be in the list
+ *
+ * Adds @value to the list once, or takes every copy of it out.
+ */
+void
+peregrine_preferences_set_in_strv (const char *key,
+                                   const char *value,
+                                   gboolean    present)
+{
+    GSettings *settings = peregrine_preferences_get ();
+    g_auto (GStrv) current = g_settings_get_strv (settings, key);
+    g_autoptr (GStrvBuilder) builder = g_strv_builder_new ();
+    g_auto (GStrv) updated = NULL;
+
+    for (guint i = 0; current[i] != NULL; i++)
+    {
+        if (g_strcmp0 (current[i], value) != 0)
+        {
+            g_strv_builder_add (builder, current[i]);
+        }
+    }
+    if (present)
+    {
+        g_strv_builder_add (builder, value);
+    }
+
+    updated = g_strv_builder_end (builder);
+    g_settings_set_strv (settings, key, (const char * const *) updated);
+}
+
+/**
  * peregrine_preferences_dialog_setup:
  * @dialog: the application's preferences dialog
  *
@@ -46,6 +84,7 @@ peregrine_preferences_dialog_setup (AdwPreferencesDialog *dialog)
     AdwPreferencesPage *page = adw_preferences_dialog_get_visible_page (dialog);
     AdwPreferencesGroup *group;
     GObject *confirm_empty_trash_row;
+    GApplication *application;
 
     g_return_if_fail (page != NULL);
 
@@ -67,4 +106,16 @@ peregrine_preferences_dialog_setup (AdwPreferencesDialog *dialog)
                      G_SETTINGS_BIND_DEFAULT);
 
     adw_preferences_page_add (page, group);
+
+    /* With two pages the dialog shows a switcher, whose buttons want icons;
+     * upstream's page has none. */
+    if (adw_preferences_page_get_icon_name (page) == NULL)
+    {
+        adw_preferences_page_set_icon_name (page, "preferences-system-symbolic");
+    }
+    application = g_application_get_default ();
+    adw_preferences_dialog_add (dialog,
+                                peregrine_sidebar_settings_page_new (NAUTILUS_IS_APPLICATION (application) ?
+                                                                     nautilus_application_get_bookmarks (NAUTILUS_APPLICATION (application)) :
+                                                                     NULL));
 }

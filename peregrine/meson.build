@@ -21,6 +21,8 @@ peregrine_sources = files(
   'peregrine-sidebar-model.h',
   'peregrine-sidebar-resize.c',
   'peregrine-sidebar-resize.h',
+  'peregrine-sidebar-settings.c',
+  'peregrine-sidebar-settings.h',
   'peregrine-sidebar.c',
   'peregrine-sidebar.h',
   'peregrine.c',
