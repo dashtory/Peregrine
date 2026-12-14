@@ -1,0 +1,860 @@
+using Gtk 4.0;
+using Adw 1;
+
+// The dialog's contents, built with Peregrine's translation domain by
+// peregrine/peregrine-batch-rename.c, which connects the signals.
+Adw.ToolbarView content {
+  [top]
+  Adw.HeaderBar {
+    show-start-title-buttons: false;
+    show-end-title-buttons: false;
+
+    [start]
+    Button cancel_button {
+      label: _("_Cancel");
+      use-underline: true;
+    }
+
+    [end]
+    Button rename_button {
+      label: _("_Rename");
+      use-underline: true;
+      sensitive: false;
+
+      styles [
+        "suggested-action",
+      ]
+    }
+  }
+
+  content: Box {
+    orientation: vertical;
+    spacing: 10;
+    margin-start: 18;
+    margin-end: 18;
+    margin-top: 6;
+    margin-bottom: 18;
+
+    ScrolledWindow fields_scroller {
+      hscrollbar-policy: never;
+      propagate-natural-height: true;
+
+      child: Box {
+        orientation: vertical;
+        spacing: 10;
+
+        Grid {
+          column-spacing: 12;
+          row-spacing: 8;
+
+          Label mode_label {
+            label: _("_Mode");
+            use-underline: true;
+            mnemonic-widget: mode_dropdown;
+            xalign: 1;
+
+            layout {
+              column: 0;
+              row: 0;
+            }
+          }
+
+          DropDown mode_dropdown {
+            hexpand: true;
+
+            model: StringList {
+              strings [
+                _("Find and Replace"),
+                _("Insert Text"),
+                _("Format"),
+                _("Template"),
+              ]
+            };
+
+            layout {
+              column: 1;
+              row: 0;
+            }
+          }
+        }
+
+        Stack mode_stack {
+          vhomogeneous: false;
+          hhomogeneous: false;
+          transition-type: none;
+
+          StackPage {
+            name: "replace";
+
+            child: Grid {
+              column-spacing: 12;
+              row-spacing: 8;
+
+              Label find_label {
+                label: _("_Find");
+                use-underline: true;
+                mnemonic-widget: find_entry;
+                xalign: 1;
+
+                layout {
+                  column: 0;
+                  row: 0;
+                }
+              }
+
+              Entry find_entry {
+                hexpand: true;
+                activates-default: true;
+
+                layout {
+                  column: 1;
+                  row: 0;
+                }
+              }
+
+              Label replace_label {
+                label: _("Replace _with");
+                use-underline: true;
+                mnemonic-widget: replace_entry;
+                xalign: 1;
+
+                layout {
+                  column: 0;
+                  row: 1;
+                }
+              }
+
+              Entry replace_entry {
+                hexpand: true;
+                activates-default: true;
+
+                layout {
+                  column: 1;
+                  row: 1;
+                }
+              }
+
+              CheckButton match_case_check {
+                label: _("Match _Case");
+                use-underline: true;
+
+                layout {
+                  column: 1;
+                  row: 2;
+                }
+              }
+
+              Label {
+                label: _("* matches any text and ? one character; in “Replace with” they put back what they matched, in order.");
+                wrap: true;
+                xalign: 0;
+
+                styles [
+                  "dim-label",
+                  "caption",
+                ]
+
+                layout {
+                  column: 1;
+                  row: 3;
+                }
+              }
+            };
+          }
+
+          StackPage {
+            name: "add";
+
+            child: Grid {
+              column-spacing: 12;
+              row-spacing: 8;
+
+              Label add_label {
+                label: _("_Text");
+                use-underline: true;
+                mnemonic-widget: add_entry;
+                xalign: 1;
+
+                layout {
+                  column: 0;
+                  row: 0;
+                }
+              }
+
+              Box {
+                spacing: 8;
+
+                Entry add_entry {
+                  hexpand: true;
+                  activates-default: true;
+                }
+
+                DropDown add_where_dropdown {
+
+                  model: StringList {
+                    strings [
+                      _("after name"),
+                      _("before name"),
+                    ]
+                  };
+                }
+
+                layout {
+                  column: 1;
+                  row: 0;
+                }
+              }
+            };
+          }
+
+          StackPage {
+            name: "format";
+
+            child: Grid {
+              column-spacing: 12;
+              row-spacing: 8;
+
+              Label format_label {
+                label: _("Name _Format");
+                use-underline: true;
+                mnemonic-widget: format_dropdown;
+                xalign: 1;
+
+                layout {
+                  column: 0;
+                  row: 0;
+                }
+              }
+
+              DropDown format_dropdown {
+                hexpand: true;
+
+                model: StringList {
+                  strings [
+                    _("Name and Number"),
+                    _("Name and Padded Number"),
+                    _("Name and Date"),
+                  ]
+                };
+
+                layout {
+                  column: 1;
+                  row: 0;
+                }
+              }
+
+              Label where_label {
+                label: _("W_here");
+                use-underline: true;
+                mnemonic-widget: format_where_dropdown;
+                xalign: 1;
+
+                layout {
+                  column: 0;
+                  row: 1;
+                }
+              }
+
+              DropDown format_where_dropdown {
+                hexpand: true;
+
+                model: StringList {
+                  strings [
+                    _("after name"),
+                    _("before name"),
+                  ]
+                };
+
+                layout {
+                  column: 1;
+                  row: 1;
+                }
+              }
+
+              Label custom_format_label {
+                label: _("C_ustom Name");
+                use-underline: true;
+                mnemonic-widget: custom_format_entry;
+                xalign: 1;
+
+                layout {
+                  column: 0;
+                  row: 2;
+                }
+              }
+
+              Entry custom_format_entry {
+                hexpand: true;
+                activates-default: true;
+                placeholder-text: _("Name of each item");
+
+                layout {
+                  column: 1;
+                  row: 2;
+                }
+              }
+
+              Label start_label {
+                label: _("Fir_st Number");
+                use-underline: true;
+                mnemonic-widget: start_spin;
+                xalign: 1;
+
+                layout {
+                  column: 0;
+                  row: 3;
+                }
+              }
+
+              SpinButton start_spin {
+                halign: start;
+                numeric: true;
+                activates-default: true;
+
+                adjustment: Adjustment {
+                  lower: 0;
+                  upper: 999999999;
+                  step-increment: 1;
+                  page-increment: 10;
+                };
+
+                layout {
+                  column: 1;
+                  row: 3;
+                }
+              }
+            };
+          }
+
+          StackPage {
+            name: "template";
+
+            child: Grid {
+              column-spacing: 12;
+              row-spacing: 8;
+
+              Label template_name_label {
+                label: _("_Name");
+                use-underline: true;
+                mnemonic-widget: template_name_entry;
+                xalign: 1;
+
+                layout {
+                  column: 0;
+                  row: 0;
+                }
+              }
+
+              Box {
+                spacing: 8;
+
+                Entry template_name_entry {
+                  hexpand: true;
+                  activates-default: true;
+
+                  styles [
+                    "monospace",
+                  ]
+                }
+
+                MenuButton insert_button {
+                  label: _("_Insert");
+                  use-underline: true;
+                  tooltip-text: _("Insert a field where the cursor is");
+                  menu-model: insert_menu;
+                }
+
+                layout {
+                  column: 1;
+                  row: 0;
+                }
+              }
+
+              Label template_extension_label {
+                label: _("E_xtension");
+                use-underline: true;
+                mnemonic-widget: template_extension_entry;
+                xalign: 1;
+
+                layout {
+                  column: 0;
+                  row: 1;
+                }
+              }
+
+              Entry template_extension_entry {
+                hexpand: true;
+                activates-default: true;
+                placeholder-text: _("Empty removes it");
+
+                styles [
+                  "monospace",
+                ]
+
+                layout {
+                  column: 1;
+                  row: 1;
+                }
+              }
+
+              Label counter_label {
+                label: _("Counter [C]");
+                xalign: 1;
+
+                layout {
+                  column: 0;
+                  row: 2;
+                }
+              }
+
+              Box {
+                spacing: 8;
+
+                SpinButton counter_start_spin {
+                  tooltip-text: _("Start at");
+                  numeric: true;
+                  hexpand: true;
+
+                  adjustment: Adjustment {
+                    lower: -999999999;
+                    upper: 999999999;
+                    step-increment: 1;
+                    page-increment: 10;
+                  };
+                }
+
+                SpinButton counter_step_spin {
+                  tooltip-text: _("Step by");
+                  numeric: true;
+                  hexpand: true;
+
+                  adjustment: Adjustment {
+                    lower: 1;
+                    upper: 999999;
+                    step-increment: 1;
+                    page-increment: 10;
+                  };
+                }
+
+                SpinButton counter_digits_spin {
+                  tooltip-text: _("Digits");
+                  numeric: true;
+                  hexpand: true;
+
+                  adjustment: Adjustment {
+                    lower: 1;
+                    upper: 9;
+                    step-increment: 1;
+                    page-increment: 1;
+                  };
+                }
+
+                layout {
+                  column: 1;
+                  row: 2;
+                }
+              }
+
+              Label {
+                label: _("start · step · digits");
+                xalign: 0;
+
+                styles [
+                  "dim-label",
+                  "caption",
+                ]
+
+                layout {
+                  column: 1;
+                  row: 3;
+                }
+              }
+
+              Label dates_label {
+                label: _("_Dates From");
+                use-underline: true;
+                mnemonic-widget: date_source_dropdown;
+                xalign: 1;
+
+                layout {
+                  column: 0;
+                  row: 4;
+                }
+              }
+
+              DropDown date_source_dropdown {
+                hexpand: true;
+
+                model: StringList {
+                  strings [
+                    _("Date Modified"),
+                    _("Date Created"),
+                    _("Date Taken (EXIF)"),
+                  ]
+                };
+
+                layout {
+                  column: 1;
+                  row: 4;
+                }
+              }
+
+              Label case_label {
+                label: _("C_ase");
+                use-underline: true;
+                mnemonic-widget: case_dropdown;
+                xalign: 1;
+
+                layout {
+                  column: 0;
+                  row: 5;
+                }
+              }
+
+              DropDown case_dropdown {
+                hexpand: true;
+
+                model: StringList {
+                  strings [
+                    _("Unchanged"),
+                    _("lowercase"),
+                    _("UPPERCASE"),
+                    _("First Letter Of Each Word"),
+                  ]
+                };
+
+                layout {
+                  column: 1;
+                  row: 5;
+                }
+              }
+
+              Label then_find_label {
+                label: _("_Then Find");
+                use-underline: true;
+                mnemonic-widget: then_find_entry;
+                xalign: 1;
+
+                layout {
+                  column: 0;
+                  row: 6;
+                }
+              }
+
+              Box {
+                spacing: 8;
+                homogeneous: true;
+
+                Entry then_find_entry {
+                  activates-default: true;
+                  placeholder-text: _("Optional");
+                }
+
+                Entry then_replace_entry {
+                  activates-default: true;
+                  placeholder-text: _("Replace with");
+
+                  accessibility {
+                    label: _("Then replace with");
+                  }
+                }
+
+                layout {
+                  column: 1;
+                  row: 6;
+                }
+              }
+
+              Label template_error_label {
+                visible: false;
+                xalign: 0;
+                wrap: true;
+
+                styles [
+                  "error",
+                ]
+
+                layout {
+                  column: 1;
+                  row: 7;
+                }
+              }
+            };
+          }
+        }
+
+        Grid scope_row {
+          column-spacing: 12;
+
+          Label scope_label {
+            label: _("Apply To");
+            xalign: 1;
+
+            layout {
+              column: 0;
+              row: 0;
+            }
+          }
+
+          Adw.ToggleGroup scope_toggle {
+            hexpand: true;
+
+            Adw.Toggle {
+              name: "name";
+              label: _("Name");
+            }
+
+            Adw.Toggle {
+              name: "whole";
+              label: _("Name and Extension");
+            }
+
+            layout {
+              column: 1;
+              row: 0;
+            }
+          }
+        }
+      };
+    }
+
+    Label example_label {
+      xalign: 0;
+      ellipsize: middle;
+
+      styles [
+        "dim-label",
+      ]
+    }
+
+    Frame {
+      vexpand: true;
+
+      child: Box {
+        orientation: vertical;
+
+        Box {
+          homogeneous: true;
+          margin-start: 12;
+          margin-end: 12;
+          margin-top: 6;
+          margin-bottom: 6;
+
+          Label {
+            label: _("Original");
+            xalign: 0;
+
+            styles [
+              "dim-label",
+              "caption-heading",
+            ]
+          }
+
+          Label new_name_header {
+            label: _("New Name");
+            xalign: 0;
+
+            styles [
+              "dim-label",
+              "caption-heading",
+            ]
+          }
+        }
+
+        Separator {}
+
+        ScrolledWindow {
+          vexpand: true;
+          hscrollbar-policy: never;
+          min-content-height: 120;
+
+          child: ListView rows_view {
+            factory: SignalListItemFactory row_factory {};
+
+            styles [
+              "peregrine-batch-rename-list",
+            ]
+          };
+        }
+      };
+    }
+  };
+}
+
+SizeGroup {
+  mode: horizontal;
+
+  widgets [
+    mode_label,
+    find_label,
+    replace_label,
+    add_label,
+    format_label,
+    where_label,
+    custom_format_label,
+    start_label,
+    template_name_label,
+    template_extension_label,
+    counter_label,
+    dates_label,
+    case_label,
+    then_find_label,
+    scope_label,
+  ]
+}
+
+menu insert_menu {
+  section {
+    label: _("Name");
+
+    item {
+      label: _("[N]  Name without the extension");
+      action: "rename.insert";
+      target: "[N]";
+    }
+
+    item {
+      label: _("[N1-3]  Characters 1 to 3");
+      action: "rename.insert";
+      target: "[N1-3]";
+    }
+
+    item {
+      label: _("[N2,4]  4 characters from the 2nd");
+      action: "rename.insert";
+      target: "[N2,4]";
+    }
+
+    item {
+      label: _("[N5-]  From the 5th character to the end");
+      action: "rename.insert";
+      target: "[N5-]";
+    }
+
+    item {
+      label: _("[N-3-]  The last 3 characters");
+      action: "rename.insert";
+      target: "[N-3-]";
+    }
+
+    item {
+      label: _("[E]  Extension, without the dot");
+      action: "rename.insert";
+      target: "[E]";
+    }
+
+    item {
+      label: _("[P]  Name of the item’s folder");
+      action: "rename.insert";
+      target: "[P]";
+    }
+
+    item {
+      label: _("[G]  Name of the folder above that");
+      action: "rename.insert";
+      target: "[G]";
+    }
+  }
+
+  section {
+    label: _("Counter");
+
+    item {
+      label: _("[C]  Counter, as set below");
+      action: "rename.insert";
+      target: "[C]";
+    }
+
+    item {
+      label: _("[C10+5:3]  From 10, by 5, 3 digits");
+      action: "rename.insert";
+      target: "[C10+5:3]";
+    }
+  }
+
+  section {
+    label: _("Date");
+
+    item {
+      label: _("[d]  Date, as 2026-08-14");
+      action: "rename.insert";
+      target: "[d]";
+    }
+
+    item {
+      label: _("[t]  Time, as 18.22.05");
+      action: "rename.insert";
+      target: "[t]";
+    }
+
+    item {
+      label: _("[Y]  Year, 4 digits");
+      action: "rename.insert";
+      target: "[Y]";
+    }
+
+    item {
+      label: _("[y]  Year, 2 digits");
+      action: "rename.insert";
+      target: "[y]";
+    }
+
+    item {
+      label: _("[M]  Month");
+      action: "rename.insert";
+      target: "[M]";
+    }
+
+    item {
+      label: _("[D]  Day");
+      action: "rename.insert";
+      target: "[D]";
+    }
+
+    item {
+      label: _("[h]  Hours");
+      action: "rename.insert";
+      target: "[h]";
+    }
+
+    item {
+      label: _("[i]  Minutes");
+      action: "rename.insert";
+      target: "[i]";
+    }
+
+    item {
+      label: _("[s]  Seconds");
+      action: "rename.insert";
+      target: "[s]";
+    }
+  }
+
+  section {
+    label: _("Case of What Follows");
+
+    item {
+      label: _("[U]  UPPERCASE");
+      action: "rename.insert";
+      target: "[U]";
+    }
+
+    item {
+      label: _("[L]  lowercase");
+      action: "rename.insert";
+      target: "[L]";
+    }
+
+    item {
+      label: _("[F]  First Letter Of Each Word");
+      action: "rename.insert";
+      target: "[F]";
+    }
+
+    item {
+      label: _("[n]  As it was");
+      action: "rename.insert";
+      target: "[n]";
+    }
+  }
+}

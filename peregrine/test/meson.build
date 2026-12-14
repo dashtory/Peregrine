@@ -6,6 +6,9 @@
 peregrine_tests = {
   'test-peregrine-add-to-sidebar': 'display',
   'test-application-identity': 'displayless',
+  'test-peregrine-batch-rename': 'display',
+  'test-peregrine-batch-rename-job': 'displayless',
+  'test-peregrine-batch-rename-names': 'displayless',
   'test-peregrine-compress': 'displayless',
   'test-peregrine-compress-view': 'display',
   'test-peregrine-computer-directory': 'displayless',
@@ -17,6 +20,7 @@ peregrine_tests = {
   'test-peregrine-drop-hover': 'display',
   'test-peregrine-duplicate': 'display',
   'test-peregrine-empty-trash': 'displayless',
+  'test-peregrine-exif': 'displayless',
   'test-peregrine-grid-hit': 'display',
   'test-peregrine-grid-layout': 'display',
   'test-peregrine-icon-shadow': 'display',

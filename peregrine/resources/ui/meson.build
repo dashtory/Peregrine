@@ -2,6 +2,7 @@
 # src/resources/ui/meson.build.
 
 peregrine_blueprint_names = [
+  'peregrine-batch-rename-dialog',
   'peregrine-preferences',
 ]
 

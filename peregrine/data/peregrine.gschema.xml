@@ -69,5 +69,10 @@
       <summary>Kinds of drives left out of the sidebar</summary>
       <description>Drives of these kinds are not listed in the sidebar: "internal", "external", "removable", "server"; "cloud" leaves out cloud storage accounts.</description>
     </key>
+    <key type="a{sv}" name="batch-rename-fields">
+      <default>{}</default>
+      <summary>Fields of the batch rename dialog</summary>
+      <description>What the batch rename dialog was last left showing: its mode and what was typed or chosen in each field, so that the next time it opens as it was.</description>
+    </key>
   </schema>
 </schemalist>

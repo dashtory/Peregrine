@@ -84,6 +84,10 @@ void nautilus_file_undo_info_get_strings (NautilusFileUndoInfo *self,
                                           gchar **redo_description);
 
 gboolean nautilus_file_undo_info_is_noop (NautilusFileUndoInfo *self);
+/* peregrine: lets Peregrine's own undo steps finish */
+void nautilus_file_undo_info_complete (NautilusFileUndoInfo *self,
+                                       gboolean              success,
+                                       gboolean              user_cancel);
 
 NautilusFileUndoOp nautilus_file_undo_info_get_op_type (NautilusFileUndoInfo *self);
 

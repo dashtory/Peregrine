@@ -1,5 +1,6 @@
 # Peregrine's files with translatable strings, relative to the source root.
 peregrine/data/peregrine.gschema.xml
+peregrine/resources/ui/peregrine-batch-rename-dialog.blp
 peregrine/resources/ui/peregrine-preferences.blp
 peregrine/peregrine-sidebar-model.c
 peregrine/peregrine-sidebar.c
@@ -12,5 +13,8 @@ peregrine/peregrine-new-folder.c
 peregrine/peregrine-duplicate.c
 peregrine/peregrine-conflict.c
 peregrine/peregrine-compress.c
+peregrine/peregrine-batch-rename.c
+peregrine/peregrine-batch-rename-job.c
+peregrine/peregrine-batch-rename-names.c
 peregrine/peregrine-volume-file.c
 peregrine/peregrine.c

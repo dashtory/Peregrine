@@ -68,6 +68,7 @@
 #include "nautilus-view-model.h"
 #include "nautilus-window-slot.h"
 #include "peregrine/peregrine-add-to-sidebar.h"
+#include "peregrine/peregrine-batch-rename.h"
 #include "peregrine/peregrine-compress.h"
 #include "peregrine/peregrine-duplicate.h"
 #include "peregrine/peregrine-inline-rename.h"
@@ -5865,6 +5866,12 @@ real_action_rename (NautilusFilesView *view)
         if (selection->next != NULL)
         {
             GtkRoot *window = gtk_widget_get_root (GTK_WIDGET (view));
+
+            /* peregrine: Peregrine's batch rename */
+            if (peregrine_batch_rename_present (selection, GTK_WIDGET (view)))
+            {
+                return;
+            }
 
             gtk_widget_set_cursor_from_name (GTK_WIDGET (window), "progress");
 

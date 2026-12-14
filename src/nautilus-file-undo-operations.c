@@ -362,6 +362,15 @@ file_undo_info_complete_apply (NautilusFileUndoInfo *self,
     g_clear_object (&priv->apply_async_task);
 }
 
+/* peregrine: lets Peregrine's own undo steps finish */
+void
+nautilus_file_undo_info_complete (NautilusFileUndoInfo *self,
+                                  gboolean              success,
+                                  gboolean              user_cancel)
+{
+    file_undo_info_complete_apply (self, success, user_cancel);
+}
+
 static void
 file_undo_info_transfer_callback (GHashTable *debuting_uris,
                                   gboolean    success,
