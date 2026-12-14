@@ -20,6 +20,8 @@ peregrine_sources = files(
   'peregrine-computer-directory.h',
   'peregrine-file-operations.c',
   'peregrine-file-operations.h',
+  'peregrine-grid-hit.c',
+  'peregrine-grid-hit.h',
   'peregrine-grid-layout.c',
   'peregrine-grid-layout.h',
   'peregrine-list-stripes.c',
