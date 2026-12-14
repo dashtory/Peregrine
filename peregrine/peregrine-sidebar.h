@@ -21,11 +21,20 @@ G_BEGIN_DECLS
 G_DECLARE_FINAL_TYPE (PeregrineSidebar, peregrine_sidebar,
                       PEREGRINE, SIDEBAR, AdwBin)
 
-GtkWidget          *peregrine_sidebar_new             (PeregrineSidebarModel *model);
-GtkListBox         *peregrine_sidebar_get_list_box    (PeregrineSidebar      *self);
-NautilusWindowSlot *peregrine_sidebar_get_window_slot (PeregrineSidebar      *self);
-GMenuModel         *peregrine_sidebar_get_item_menu   (PeregrineSidebar      *self,
-                                                       const char            *id);
+GtkWidget          *peregrine_sidebar_new             (PeregrineSidebarModel  *model);
+GtkListBox         *peregrine_sidebar_get_list_box    (PeregrineSidebar       *self);
+NautilusWindowSlot *peregrine_sidebar_get_window_slot (PeregrineSidebar       *self);
+GMenuModel         *peregrine_sidebar_get_item_menu   (PeregrineSidebar       *self,
+                                                       const char             *id);
+GdkDragAction       peregrine_sidebar_get_drop_action (PeregrineSidebar       *self,
+                                                       const GValue           *value,
+                                                       double                  y,
+                                                       char                  **target_id,
+                                                       int                    *bookmark_index);
+gboolean            peregrine_sidebar_drop            (PeregrineSidebar       *self,
+                                                       const GValue           *value,
+                                                       double                  y,
+                                                       GdkDragAction           action);
 
 void peregrine_sidebar_install (GtkWidget *window,
                                 GtkWidget *upstream_sidebar);

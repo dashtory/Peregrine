@@ -15,8 +15,10 @@
 #include "nautilus-application.h"
 #include "nautilus-bookmark.h"
 #include "nautilus-dbus-launcher.h"
+#include "nautilus-dnd.h"
 #include "nautilus-file.h"
 #include "nautilus-file-operations.h"
+#include "nautilus-global-preferences.h"
 #include "nautilus-properties.h"
 #include "nautilus-scheme.h"
 #include "nautilus-ui-utilities.h"
@@ -25,7 +27,12 @@
 #include "peregrine.h"
 #include "peregrine-preferences.h"
 
+#ifdef GDK_WINDOWING_X11
+#include <gdk/x11/gdkx.h>
+#endif
+
 #define ITEM_KEY "peregrine-sidebar-item"
+#define FILE_KEY "peregrine-sidebar-file"
 #define CHEVRON_KEY "peregrine-sidebar-chevron"
 #define REVEALER_KEY "peregrine-sidebar-revealer"
 #define DEFAULT_SIDEBAR_WIDTH 195
@@ -60,6 +67,15 @@ struct _PeregrineSidebar
     /* The focused row while the model rebuilds, which recreates rows. */
     char *focus_id;
     int focus_index;
+
+    /* A drag over the sidebar. Rows can be recreated meanwhile, so the
+     * hovered one is known by its item's id. */
+    gboolean dragging_over;
+    gboolean drop_folders_known;
+    gboolean drop_folders;
+    guint hover_timer_id;
+    char *hover_id;
+    graphene_point_t hover_start;
 };
 
 G_DEFINE_FINAL_TYPE (PeregrineSidebar, peregrine_sidebar, ADW_TYPE_BIN)
@@ -493,7 +509,9 @@ on_row_activated (PeregrineSidebar *self,
 {
     PeregrineSidebarItem *item = get_row_item (row);
 
-    if (item == NULL)
+    /* Opening a location while the user drags changes the view under the
+     * drag, as upstream's sidebar avoids too. */
+    if (item == NULL || self->dragging_over)
     {
         return;
     }
@@ -505,6 +523,65 @@ on_row_activated (PeregrineSidebar *self,
     }
 
     open_item (self, item, NAUTILUS_OPEN_FLAG_NORMAL);
+}
+
+/* The NautilusFile of a row's location, loaded ahead as upstream's rows do:
+ * whether a drop is allowed depends on its info, and a drag has no time to
+ * wait for it. */
+typedef struct
+{
+    NautilusFile *file;
+} RowFile;
+
+static void
+row_file_ready (NautilusFile *file,
+                gpointer      user_data)
+{
+    /* Only a tag for nautilus_file_cancel_call_when_ready (). */
+}
+
+static void
+row_file_free (RowFile *row_file)
+{
+    nautilus_file_cancel_call_when_ready (row_file->file, row_file_ready, row_file);
+    nautilus_file_unref (row_file->file);
+    g_free (row_file);
+}
+
+static void
+attach_row_file (GtkWidget *row,
+                 GFile     *location)
+{
+    RowFile *row_file = g_new0 (RowFile, 1);
+
+    row_file->file = nautilus_file_get (location);
+    g_object_set_data_full (G_OBJECT (row), FILE_KEY, row_file, (GDestroyNotify) row_file_free);
+    nautilus_file_call_when_ready (row_file->file, NAUTILUS_ATTRIBUTE_INFO, row_file_ready, row_file);
+}
+
+static NautilusFile *
+get_row_file (GtkListBoxRow *row)
+{
+    RowFile *row_file = (row != NULL) ? g_object_get_data (G_OBJECT (row), FILE_KEY) : NULL;
+
+    return (row_file != NULL) ? row_file->file : NULL;
+}
+
+/* A Favorites item is dragged as its item, not as a file: dropped
+ * elsewhere a bookmark must not move or copy the folder. The item outlives
+ * a rebuild of the rows. */
+static GdkContentProvider *
+on_drag_prepare (GtkDragSource *source,
+                 double         x,
+                 double         y,
+                 GtkListBoxRow *row)
+{
+    g_autoptr (GdkPaintable) live = gtk_widget_paintable_new (GTK_WIDGET (row));
+    g_autoptr (GdkPaintable) icon = gdk_paintable_get_current_image (live);
+
+    gtk_drag_source_set_icon (source, icon, (int) x, (int) y);
+
+    return gdk_content_provider_new_typed (PEREGRINE_TYPE_SIDEBAR_ITEM, get_row_item (row));
 }
 
 static GtkWidget *
@@ -563,6 +640,21 @@ create_row (gpointer object,
             g_autofree char *path = g_file_get_path (location);
 
             gtk_widget_set_tooltip_text (row, path);
+        }
+
+        /* Recent takes no drops. */
+        if (location != NULL && !g_str_equal (peregrine_sidebar_item_get_id (item), "recent"))
+        {
+            attach_row_file (row, location);
+        }
+
+        if (peregrine_sidebar_item_get_kind (item) == PEREGRINE_SIDEBAR_ITEM_BOOKMARK)
+        {
+            GtkDragSource *source = gtk_drag_source_new ();
+
+            gtk_drag_source_set_actions (source, GDK_ACTION_MOVE);
+            g_signal_connect (source, "prepare", G_CALLBACK (on_drag_prepare), row);
+            gtk_widget_add_controller (row, GTK_EVENT_CONTROLLER (source));
         }
 
         if (peregrine_sidebar_item_get_kind (item) == PEREGRINE_SIDEBAR_ITEM_DRIVE)
@@ -1532,6 +1624,536 @@ restore_focus (PeregrineSidebar *self)
     gtk_widget_grab_focus (GTK_WIDGET (row));
 }
 
+/* Drag and drop. Files dropped on a row go into its location, as upstream's
+ * sidebar does. Folders dropped between Favorites, and bookmarks dragged
+ * there, go where the rows make room for them; upstream has a "New
+ * bookmark" row instead.
+ *
+ * The rows make room by CSS transforms, which slide them; the list box's
+ * own layout does not move. A pointer is matched with the rows where they
+ * are going, not where they are on the way, so a slide never changes the
+ * target under a still pointer. */
+
+#define DROP_BEFORE_CLASS "peregrine-sidebar-drop-before"
+#define DROP_AFTER_CLASS "peregrine-sidebar-drop-after"
+
+typedef enum
+{
+    DROP_NONE,
+    DROP_INTO,
+    DROP_INSERT,
+} DropKind;
+
+typedef struct
+{
+    DropKind kind;
+    GtkListBoxRow *row;
+    /* INSERT: index in Favorites, hidden items included. */
+    int bookmark_index;
+    gboolean after;
+    GdkDragAction action;
+} DropTarget;
+
+static gboolean
+is_folder_type (GFileType type)
+{
+    return type == G_FILE_TYPE_DIRECTORY || type == G_FILE_TYPE_MOUNTABLE ||
+           type == G_FILE_TYPE_SHORTCUT || type == G_FILE_TYPE_SYMBOLIC_LINK;
+}
+
+static gboolean
+can_be_bookmark (GFile *file)
+{
+    g_autoptr (GFileInfo) info = g_file_query_info (file, G_FILE_ATTRIBUTE_STANDARD_TYPE,
+                                                    G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, NULL, NULL);
+
+    return info != NULL && is_folder_type (g_file_info_get_file_type (info));
+}
+
+/* Whether every dragged file can become a bookmark (upstream's rule). Only
+ * local files are asked here: for remote ones what NautilusFile already
+ * knows has to do, so a drag never waits on the network. */
+static gboolean
+value_is_folders (const GValue *value)
+{
+    GSList *files;
+
+    if (value == NULL || !G_VALUE_HOLDS (value, GDK_TYPE_FILE_LIST))
+    {
+        return FALSE;
+    }
+
+    files = g_value_get_boxed (value);
+    for (GSList *l = files; l != NULL; l = l->next)
+    {
+        g_autoptr (NautilusFile) file = NULL;
+
+        if (g_file_is_native (l->data))
+        {
+            if (!can_be_bookmark (l->data))
+            {
+                return FALSE;
+            }
+            continue;
+        }
+
+        file = nautilus_file_get_existing (l->data);
+        if (file == NULL || !is_folder_type (nautilus_file_get_file_type (file)))
+        {
+            return FALSE;
+        }
+    }
+
+    return files != NULL;
+}
+
+static int
+get_bookmark_index (PeregrineSidebar *self,
+                    GFile            *location)
+{
+    int index = 0;
+
+    for (GList *l = nautilus_bookmark_list_get_all (peregrine_sidebar_model_get_bookmarks (self->model));
+         l != NULL;
+         l = l->next, index++)
+    {
+        if (g_file_equal (nautilus_bookmark_get_location (l->data), location))
+        {
+            return index;
+        }
+    }
+
+    return -1;
+}
+
+static GdkDragAction
+get_into_action (GtkListBoxRow *row,
+                 const GValue  *value)
+{
+    NautilusFile *file = get_row_file (row);
+    GSList *files;
+
+    if (file == NULL || !G_VALUE_HOLDS (value, GDK_TYPE_FILE_LIST))
+    {
+        return 0;
+    }
+
+    files = g_value_get_boxed (value);
+
+    return (files != NULL) ? nautilus_dnd_get_preferred_action (file, files->data) : 0;
+}
+
+/* What a drop of @value at @y (in the list box) does. @folders: whether
+ * @value is files that can all become bookmarks. */
+static void
+get_drop_target (PeregrineSidebar *self,
+                 const GValue     *value,
+                 double            y,
+                 gboolean          folders,
+                 DropTarget       *target)
+{
+    GtkListBoxRow *row = gtk_list_box_get_row_at_y (self->list_box, y);
+    PeregrineSidebarItem *item = get_row_item (row);
+    gboolean reorder = value != NULL && G_VALUE_HOLDS (value, PEREGRINE_TYPE_SIDEBAR_ITEM);
+    gboolean can_insert;
+    graphene_point_t point;
+    double fraction;
+    GdkDragAction into_action;
+
+    *target = (DropTarget) {
+        .kind = DROP_NONE, .bookmark_index = -1
+    };
+
+    if (item == NULL || value == NULL ||
+        !gtk_widget_compute_point (GTK_WIDGET (self->list_box), GTK_WIDGET (row),
+                                   &GRAPHENE_POINT_INIT (0, y), &point))
+    {
+        return;
+    }
+
+    if (reorder)
+    {
+        PeregrineSidebarItem *dragged = g_value_get_object (value);
+
+        can_insert = dragged != NULL &&
+                     peregrine_sidebar_item_get_kind (dragged) == PEREGRINE_SIDEBAR_ITEM_BOOKMARK;
+    }
+    else
+    {
+        can_insert = folders;
+    }
+    can_insert = can_insert && !is_collapsed (self, PEREGRINE_SIDEBAR_SECTION_FAVORITES);
+
+    fraction = point.y / MAX (gtk_widget_get_height (GTK_WIDGET (row)), 1);
+    into_action = reorder ? 0 : get_into_action (row, value);
+
+    target->row = row;
+    if (can_insert && peregrine_sidebar_item_get_kind (item) == PEREGRINE_SIDEBAR_ITEM_HEADER)
+    {
+        /* Under the Favorites header: first. Above the Locations header:
+         * last, which also serves an empty Favorites section. */
+        if (peregrine_sidebar_item_get_section (item) == PEREGRINE_SIDEBAR_SECTION_FAVORITES)
+        {
+            target->kind = DROP_INSERT;
+            target->after = TRUE;
+            target->bookmark_index = 0;
+        }
+        else if (peregrine_sidebar_item_get_section (item) == PEREGRINE_SIDEBAR_SECTION_LOCATIONS &&
+                 fraction < 0.5)
+        {
+            target->kind = DROP_INSERT;
+            target->after = FALSE;
+            target->bookmark_index = g_list_length (nautilus_bookmark_list_get_all (peregrine_sidebar_model_get_bookmarks (self->model)));
+        }
+    }
+    else if (can_insert && peregrine_sidebar_item_get_kind (item) == PEREGRINE_SIDEBAR_ITEM_BOOKMARK)
+    {
+        /* The middle of a row that takes the files is a drop into it. */
+        int index = get_bookmark_index (self, peregrine_sidebar_item_get_location (item));
+        double edge = (into_action != 0) ? 0.25 : 0.5;
+
+        if (index >= 0 && (fraction < edge || fraction >= 1 - edge))
+        {
+            target->kind = DROP_INSERT;
+            target->after = fraction >= 1 - edge;
+            target->bookmark_index = target->after ? index + 1 : index;
+        }
+    }
+
+    if (target->kind == DROP_INSERT)
+    {
+        target->action = reorder ? GDK_ACTION_MOVE : GDK_ACTION_COPY;
+    }
+    else if (into_action != 0)
+    {
+        target->kind = DROP_INTO;
+        target->action = into_action;
+    }
+    else
+    {
+        target->row = NULL;
+    }
+}
+
+/* Adds bookmarks for the folders among @files at @position of Favorites,
+ * or moves existing ones there.
+ *
+ * Returns: whether Favorites changed */
+static void
+drop_files_as_bookmarks (PeregrineSidebar *self,
+                         GSList           *files,
+                         int               position)
+{
+    NautilusBookmarkList *bookmarks = peregrine_sidebar_model_get_bookmarks (self->model);
+
+    for (GSList *l = files; l != NULL; l = l->next)
+    {
+        int index;
+
+        if (!can_be_bookmark (l->data))
+        {
+            continue;
+        }
+
+        index = get_bookmark_index (self, l->data);
+        if (index < 0)
+        {
+            nautilus_bookmark_list_add (bookmarks, l->data, position++);
+        }
+        else
+        {
+            nautilus_bookmark_list_move_item (bookmarks, l->data, position);
+            if (index >= position)
+            {
+                position++;
+            }
+        }
+    }
+}
+
+static gboolean
+perform_drop (PeregrineSidebar *self,
+              const GValue     *value,
+              double            y,
+              gboolean          folders,
+              GdkDragAction     action)
+{
+    DropTarget target;
+
+    get_drop_target (self, value, y, folders, &target);
+
+    if (target.kind == DROP_INSERT && G_VALUE_HOLDS (value, PEREGRINE_TYPE_SIDEBAR_ITEM))
+    {
+        PeregrineSidebarItem *dragged = g_value_get_object (value);
+
+        nautilus_bookmark_list_move_item (peregrine_sidebar_model_get_bookmarks (self->model),
+                                          peregrine_sidebar_item_get_location (dragged),
+                                          target.bookmark_index);
+        return TRUE;
+    }
+
+    if (target.kind == DROP_INSERT)
+    {
+        drop_files_as_bookmarks (self, g_value_get_boxed (value), target.bookmark_index);
+        return TRUE;
+    }
+
+    if (target.kind == DROP_INTO)
+    {
+        PeregrineSidebarItem *item = get_row_item (target.row);
+        g_autofree char *dest_uri = g_file_get_uri (peregrine_sidebar_item_get_location (item));
+        GList *uris = NULL;
+
+        for (GSList *l = g_value_get_boxed (value); l != NULL; l = l->next)
+        {
+            uris = g_list_prepend (uris, g_file_get_uri (l->data));
+        }
+        uris = g_list_reverse (uris);
+
+        /* The file operation takes one action; fall back on the preferred
+         * one when the drop leaves the choice open. */
+        if (!gdk_drag_action_is_unique (action))
+        {
+            action = target.action;
+        }
+        nautilus_file_operations_copy_move (uris, dest_uri, action, GTK_WIDGET (self), NULL, NULL, NULL);
+        g_list_free_full (uris, g_free);
+
+        return TRUE;
+    }
+
+    return FALSE;
+}
+
+static void
+clear_drop_feedback (PeregrineSidebar *self)
+{
+    gtk_list_box_drag_unhighlight_row (self->list_box);
+
+    for (GtkWidget *row = gtk_widget_get_first_child (GTK_WIDGET (self->list_box));
+         row != NULL;
+         row = gtk_widget_get_next_sibling (row))
+    {
+        gtk_widget_remove_css_class (row, DROP_BEFORE_CLASS);
+        gtk_widget_remove_css_class (row, DROP_AFTER_CLASS);
+    }
+}
+
+static void
+show_drop_feedback (PeregrineSidebar *self,
+                    DropTarget       *target)
+{
+    clear_drop_feedback (self);
+
+    if (target->kind == DROP_INTO)
+    {
+        gtk_list_box_drag_highlight_row (self->list_box, target->row);
+    }
+    else if (target->kind == DROP_INSERT)
+    {
+        gtk_widget_add_css_class (GTK_WIDGET (target->row), target->after ? DROP_AFTER_CLASS : DROP_BEFORE_CLASS);
+    }
+}
+
+/* Opens the hovered row's location after a while, if the user wants that
+ * (`open-folder-on-dnd-hover`), as upstream's sidebar does. */
+static void
+on_hover_timeout (gpointer user_data)
+{
+    PeregrineSidebar *self = user_data;
+    const char * const excluded[] = { "recent", "starred", "trash", NULL };
+    g_autoptr (PeregrineSidebarItem) item = NULL;
+
+    self->hover_timer_id = 0;
+
+    if (self->hover_id == NULL ||
+        g_strv_contains (excluded, self->hover_id) ||
+        !g_settings_get_boolean (nautilus_preferences, NAUTILUS_PREFERENCES_OPEN_FOLDER_ON_DND_HOVER))
+    {
+        return;
+    }
+
+    item = peregrine_sidebar_model_find (self->model, self->hover_id);
+    if (item != NULL && peregrine_sidebar_item_get_location (item) != NULL &&
+        peregrine_sidebar_item_get_kind (item) != PEREGRINE_SIDEBAR_ITEM_HEADER)
+    {
+        open_location (self, peregrine_sidebar_item_get_location (item), NAUTILUS_OPEN_FLAG_NORMAL);
+    }
+}
+
+static void
+stop_hover (PeregrineSidebar *self)
+{
+    g_clear_handle_id (&self->hover_timer_id, g_source_remove);
+    g_clear_pointer (&self->hover_id, g_free);
+}
+
+/* The timer starts over on another row, or when the pointer moves on: the
+ * user has to rest on a row. */
+static void
+update_hover (PeregrineSidebar *self,
+              double            x,
+              double            y)
+{
+    PeregrineSidebarItem *item = get_row_item (gtk_list_box_get_row_at_y (self->list_box, y));
+    const char *id = (item != NULL) ? peregrine_sidebar_item_get_id (item) : NULL;
+
+    if (id == NULL)
+    {
+        stop_hover (self);
+        return;
+    }
+
+    if (g_strcmp0 (id, self->hover_id) != 0 ||
+        gtk_drag_check_threshold (GTK_WIDGET (self), self->hover_start.x, self->hover_start.y, x, y))
+    {
+        stop_hover (self);
+        self->hover_id = g_strdup (id);
+        self->hover_start = GRAPHENE_POINT_INIT (x, y);
+        self->hover_timer_id = g_timeout_add_once (HOVER_TIMEOUT, on_hover_timeout, self);
+    }
+}
+
+static GdkDragAction
+on_drag_motion (GtkDropTarget    *drop_target,
+                double            x,
+                double            y,
+                PeregrineSidebar *self)
+{
+    const GValue *value = gtk_drop_target_get_value (drop_target);
+    DropTarget target;
+
+    self->dragging_over = TRUE;
+
+    /* Not while bookmarks are being reordered; the value may come after
+     * the timer started. */
+    if (value == NULL || !G_VALUE_HOLDS (value, PEREGRINE_TYPE_SIDEBAR_ITEM))
+    {
+        update_hover (self, x, y);
+    }
+    else
+    {
+        stop_hover (self);
+    }
+
+    if (value == NULL)
+    {
+        clear_drop_feedback (self);
+        return 0;
+    }
+
+    if (!self->drop_folders_known)
+    {
+        self->drop_folders = value_is_folders (value);
+        self->drop_folders_known = TRUE;
+    }
+
+    get_drop_target (self, value, y, self->drop_folders, &target);
+    show_drop_feedback (self, &target);
+
+    return target.action;
+}
+
+static void
+end_drag (PeregrineSidebar *self)
+{
+    clear_drop_feedback (self);
+    stop_hover (self);
+    self->dragging_over = FALSE;
+    self->drop_folders_known = FALSE;
+}
+
+static void
+on_drag_leave (GtkDropTarget    *drop_target,
+               PeregrineSidebar *self)
+{
+    end_drag (self);
+}
+
+static gboolean
+on_drop (GtkDropTarget    *drop_target,
+         const GValue     *value,
+         double            x,
+         double            y,
+         PeregrineSidebar *self)
+{
+    GdkDrop *drop = gtk_drop_target_get_current_drop (drop_target);
+    GdkDragAction action = gdk_drop_get_actions (drop);
+    gboolean folders = self->drop_folders_known ? self->drop_folders : value_is_folders (value);
+    gboolean result;
+
+#ifdef GDK_WINDOWING_X11
+    /* Upstream's workaround: on X11 the drop's actions are not narrowed to
+     * the chosen one (GTK merge request 4982). */
+    if (GDK_IS_X11_DISPLAY (gtk_widget_get_display (GTK_WIDGET (self))) && gdk_drop_get_drag (drop) != NULL)
+    {
+        action = gdk_drag_get_selected_action (gdk_drop_get_drag (drop));
+    }
+#endif
+
+    result = perform_drop (self, value, y, folders, action);
+    end_drag (self);
+
+    return result;
+}
+
+/**
+ * peregrine_sidebar_get_drop_action:
+ * @value: what is dragged: a #GdkFileList or a #PeregrineSidebarItem
+ * @y: where, in the list box's coordinates
+ * @target_id: (out) (optional) (transfer full): the row the files would go
+ *   into, or NULL when they would become bookmarks
+ * @favorites_index: (out) (optional): where in Favorites, hidden items
+ *   counted, an insert would go, or -1
+ *
+ * What a drop would do, for tests: GTK cannot fake a drag.
+ *
+ * Returns: the action a drop would take, 0 if it is refused.
+ */
+GdkDragAction
+peregrine_sidebar_get_drop_action (PeregrineSidebar  *self,
+                                   const GValue      *value,
+                                   double             y,
+                                   char             **target_id,
+                                   int               *bookmark_index)
+{
+    DropTarget target;
+
+    get_drop_target (self, value, y, value_is_folders (value), &target);
+
+    if (target_id != NULL)
+    {
+        *target_id = (target.kind == DROP_INTO) ?
+                     g_strdup (peregrine_sidebar_item_get_id (get_row_item (target.row))) : NULL;
+    }
+    if (bookmark_index != NULL)
+    {
+        *bookmark_index = target.bookmark_index;
+    }
+
+    return target.action;
+}
+
+/**
+ * peregrine_sidebar_drop:
+ * @value: what is dropped: a #GdkFileList or a #PeregrineSidebarItem
+ * @y: where, in the list box's coordinates
+ * @action: the action the drop chose; if it is not a single one, the
+ *   preferred action is taken
+ *
+ * Does what a drop does, for tests.
+ *
+ * Returns: whether the drop was taken
+ */
+gboolean
+peregrine_sidebar_drop (PeregrineSidebar *self,
+                        const GValue     *value,
+                        double            y,
+                        GdkDragAction     action)
+{
+    return perform_drop (self, value, y, value_is_folders (value), action);
+}
+
 /* Object */
 
 static void
@@ -1605,6 +2227,7 @@ peregrine_sidebar_dispose (GObject *object)
     }
     g_clear_object (&self->slot_signals);
     g_clear_pointer (&self->focus_id, g_free);
+    stop_hover (self);
     /* Closed while a section slid closed: it stays collapsed. */
     finish_collapse (self);
     g_clear_handle_id (&self->reveal_idle_id, g_source_remove);
@@ -1657,6 +2280,7 @@ peregrine_sidebar_init (PeregrineSidebar *self)
     GtkGesture *click = gtk_gesture_click_new ();
     GtkGesture *long_press;
     GtkEventController *key;
+    GtkDropTarget *drop_target;
 
     on_settings_changed (self);
     g_signal_connect_object (settings, "changed", G_CALLBACK (on_settings_changed), self, G_CONNECT_SWAPPED);
@@ -1688,6 +2312,16 @@ peregrine_sidebar_init (PeregrineSidebar *self)
     key = gtk_event_controller_key_new ();
     g_signal_connect (key, "key-pressed", G_CALLBACK (on_key_pressed), self);
     gtk_widget_add_controller (GTK_WIDGET (self->list_box), key);
+
+    drop_target = gtk_drop_target_new (G_TYPE_INVALID, GDK_ACTION_ALL);
+    gtk_drop_target_set_preload (drop_target, TRUE);
+    gtk_drop_target_set_gtypes (drop_target,
+                                (GType[2]) { PEREGRINE_TYPE_SIDEBAR_ITEM, GDK_TYPE_FILE_LIST }, 2);
+    g_signal_connect (drop_target, "enter", G_CALLBACK (on_drag_motion), self);
+    g_signal_connect (drop_target, "motion", G_CALLBACK (on_drag_motion), self);
+    g_signal_connect (drop_target, "leave", G_CALLBACK (on_drag_leave), self);
+    g_signal_connect (drop_target, "drop", G_CALLBACK (on_drop), self);
+    gtk_widget_add_controller (GTK_WIDGET (self->list_box), GTK_EVENT_CONTROLLER (drop_target));
 
     g_action_map_add_action_entries (G_ACTION_MAP (actions), action_entries,
                                      G_N_ELEMENTS (action_entries), self);

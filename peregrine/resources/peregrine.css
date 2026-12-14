@@ -1,5 +1,6 @@
 /* Peregrine's styles, loaded above src/resources/style.css.
  * Restyle here instead of editing upstream's stylesheet. */
+
 /* Sidebar (peregrine/peregrine-sidebar.c). libadwaita's placessidebar rules
  * take the padding off rows, which upstream's sidebar puts back inside its
  * own row widget; Peregrine's rows get it back here, headers in line with
@@ -78,4 +79,12 @@ placessidebar.peregrine-sidebar row.peregrine-sidebar-header.peregrine-sidebar-c
 
 placessidebar.peregrine-sidebar row.peregrine-sidebar-header.peregrine-sidebar-collapsed button.peregrine-sidebar-disclosure image:dir(rtl) {
   -gtk-icon-transform: rotate(90deg);
+}
+
+placessidebar row.peregrine-sidebar-drop-before {
+  box-shadow: inset 0 2px var(--accent-bg-color);
+}
+
+placessidebar row.peregrine-sidebar-drop-after {
+  box-shadow: inset 0 -2px var(--accent-bg-color);
 }

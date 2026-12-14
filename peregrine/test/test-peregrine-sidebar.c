@@ -6,11 +6,15 @@
 
 #define G_LOG_DOMAIN "test-peregrine-sidebar"
 
+#include <glib/gstdio.h>
+#include <math.h>
+
 #include <test-utilities.h>
 
 #include <nautilus-application.h>
 #include <nautilus-bookmark.h>
 #include <nautilus-bookmark-list.h>
+#include <nautilus-file.h>
 #include <nautilus-file-utilities.h>
 #include <nautilus-global-preferences.h>
 #include <nautilus-resources.h>
@@ -18,6 +22,7 @@
 #include <nautilus-tag-manager.h>
 #include <nautilus-window-slot.h>
 
+#include "peregrine/peregrine.h"
 #include "peregrine/peregrine-preferences.h"
 #include "peregrine/peregrine-sidebar.h"
 
@@ -75,6 +80,11 @@ fixture_set_up (Fixture       *fixture,
 {
     g_autoptr (PeregrineSidebarModel) model = NULL;
     g_autofree char *uri = NULL;
+    g_autofree char *bookmarks_file = g_build_filename (g_get_user_config_dir (), "gtk-3.0", "bookmarks", NULL);
+
+    /* Start from no bookmarks: the list loads its file asynchronously, and
+     * earlier tests' bookmarks would land between this test's. */
+    g_unlink (bookmarks_file);
 
     fixture->bookmark = g_file_new_build_filename (test_get_tmp_dir (), "bookmarked", NULL);
     g_file_make_directory (fixture->bookmark, NULL, NULL);
@@ -103,7 +113,11 @@ fixture_tear_down (Fixture       *fixture,
     GSettings *settings = peregrine_preferences_get ();
 
     gtk_window_destroy (fixture->window);
+    /* A save of the bookmarks file holds the list until it is written; let
+     * it finish, or the next test's list loads this test's bookmarks. */
+    g_object_add_weak_pointer (G_OBJECT (fixture->bookmarks), (gpointer *) &fixture->bookmarks);
     g_object_unref (fixture->bookmarks);
+    ITER_CONTEXT_WHILE (fixture->bookmarks != NULL);
     g_object_unref (fixture->bookmark);
     g_free (fixture->bookmark_id);
     g_settings_reset (settings, PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_ITEMS);
@@ -475,6 +489,49 @@ test_focus_kept (Fixture       *fixture,
     g_assert_true (is_focused (fixture, "home"));
 }
 
+static guint32
+get_pixel_at (GtkWidget *widget,
+              int        x,
+              int        y)
+{
+    graphene_rect_t box;
+    int width, height;
+    g_autoptr (GdkPaintable) paintable = gtk_widget_paintable_new (widget);
+    GtkSnapshot *snapshot = gtk_snapshot_new ();
+    g_autoptr (GskRenderNode) node = NULL;
+    g_autoptr (GskRenderer) renderer = gsk_cairo_renderer_new ();
+    g_autoptr (GdkTexture) texture = NULL;
+    g_autofree guint8 *pixels = NULL;
+    gsize stride;
+
+    g_assert_true (gtk_widget_compute_bounds (widget, widget, &box));
+    width = ceilf (box.size.width);
+    height = ceilf (box.size.height);
+    stride = width * 4;
+    x -= floorf (box.origin.x);
+    y -= floorf (box.origin.y);
+    g_assert_true (x >= 0 && x < width && y >= 0 && y < height);
+
+    gdk_paintable_snapshot (paintable, snapshot, width, height);
+    node = gtk_snapshot_free_to_node (snapshot);
+    if (node == NULL)
+    {
+        return 0;
+    }
+    g_assert_true (gsk_renderer_realize_for_display (renderer, gtk_widget_get_display (widget), NULL));
+    texture = gsk_renderer_render_texture (renderer, node, &GRAPHENE_RECT_INIT (0, 0, width, height));
+    gsk_renderer_unrealize (renderer);
+
+    pixels = g_malloc (stride * height);
+    gdk_texture_download (texture, pixels, stride);
+
+    return *(guint32 *) (pixels + y * stride + x * 4);
+}
+
+/* Drag and drop. GTK cannot fake a drag, so the tests ask the sidebar what
+ * a drop at a point would do, and drop there, through the functions its
+ * drop target uses. */
+
 /* @fraction of the way down row @id, in the list box. */
 static double
 row_y (Fixture    *fixture,
@@ -490,6 +547,284 @@ row_y (Fixture    *fixture,
                                               GTK_WIDGET (fixture->list_box), &bounds));
 
     return bounds.origin.y + bounds.size.height * fraction;
+}
+
+static int
+bookmark_index (Fixture *fixture,
+                GFile   *location)
+{
+    int index = 0;
+
+    for (GList *l = nautilus_bookmark_list_get_all (fixture->bookmarks); l != NULL; l = l->next, index++)
+    {
+        if (g_file_equal (nautilus_bookmark_get_location (l->data), location))
+        {
+            return index;
+        }
+    }
+
+    return -1;
+}
+
+static char *
+get_bookmark_id (GFile *location)
+{
+    g_autofree char *uri = g_file_get_uri (location);
+
+    return g_strconcat ("bookmark:", uri, NULL);
+}
+
+/* A new folder in the temporary directory, bookmarked last if @bookmark. */
+static GFile *
+make_folder (Fixture    *fixture,
+             const char *name,
+             gboolean    bookmark)
+{
+    GFile *folder = g_file_new_build_filename (test_get_tmp_dir (), name, NULL);
+
+    g_assert_true (g_file_make_directory (folder, NULL, NULL));
+    if (bookmark)
+    {
+        g_autofree char *id = get_bookmark_id (folder);
+
+        nautilus_bookmark_list_add (fixture->bookmarks, folder, -1);
+        ITER_CONTEXT_WHILE (!has_row (fixture, id));
+    }
+
+    return folder;
+}
+
+/* Files dragged from a view have their info loaded, which tells whether
+ * they move or copy. */
+static void
+file_ready (NautilusFile *file,
+            gpointer      user_data)
+{
+}
+
+static NautilusFile *
+load_file (GFile *location)
+{
+    NautilusFile *file = nautilus_file_get (location);
+
+    nautilus_file_call_when_ready (file, NAUTILUS_ATTRIBUTE_INFO, file_ready, NULL);
+    ITER_CONTEXT_WHILE (!nautilus_file_check_if_ready (file, NAUTILUS_ATTRIBUTE_INFO));
+
+    return file;
+}
+
+static void
+set_files (GValue *value,
+           GFile  *first,
+           ...)
+{
+    g_autoslist (GFile) files = NULL;
+    va_list args;
+
+    va_start (args, first);
+    for (GFile *file = first; file != NULL; file = va_arg (args, GFile *))
+    {
+        files = g_slist_append (files, g_object_ref (file));
+    }
+    va_end (args);
+
+    g_value_init (value, GDK_TYPE_FILE_LIST);
+    g_value_set_boxed (value, files);
+}
+
+static void
+set_dragged_row (GValue     *value,
+                 Fixture    *fixture,
+                 const char *id)
+{
+    g_value_init (value, PEREGRINE_TYPE_SIDEBAR_ITEM);
+    g_value_set_object (value, g_object_get_data (G_OBJECT (get_row (fixture, id)), "peregrine-sidebar-item"));
+}
+
+/* The drop's action, and where it goes: @id is the row for a drop into
+ * one, NULL for new bookmarks at @index. */
+static void
+assert_drop (Fixture       *fixture,
+             const GValue  *value,
+             double         y,
+             GdkDragAction  action,
+             const char    *id,
+             int            index)
+{
+    g_autofree char *target_id = NULL;
+    int target_index;
+
+    g_assert_cmpint (peregrine_sidebar_get_drop_action (fixture->sidebar, value, y,
+                                                        &target_id, &target_index), ==, action);
+    g_assert_cmpstr (target_id, ==, id);
+    g_assert_cmpint (target_index, ==, index);
+}
+
+/* The info of a row's folder loads after the row is made; until then it
+ * takes no files. */
+static void
+wait_for_drop_into (Fixture      *fixture,
+                    const GValue *value,
+                    const char   *id)
+{
+    ITER_CONTEXT_WHILE (peregrine_sidebar_get_drop_action (fixture->sidebar, value,
+                                                           row_y (fixture, id, 0.5), NULL, NULL) == 0);
+}
+
+/* A folder dropped on the edge of a Favorites row, Home's too, under the
+ * Favorites header or above the Locations header becomes a bookmark there;
+ * in the middle of a row it goes into the row's folder. */
+static void
+test_drop_folder (Fixture       *fixture,
+                  gconstpointer  user_data)
+{
+    g_autoptr (GFile) second = make_folder (fixture, "second", TRUE);
+    g_autoptr (GFile) folder = make_folder (fixture, "folder", FALSE);
+    g_autofree char *folder_id = get_bookmark_id (folder);
+    g_autoptr (NautilusFile) folder_file = load_file (folder);
+    g_auto (GValue) value = G_VALUE_INIT;
+    g_autofree char *home_target = NULL;
+    int home_index;
+    int index = bookmark_index (fixture, fixture->bookmark);
+    int n_bookmarks = g_list_length (nautilus_bookmark_list_get_all (fixture->bookmarks));
+
+    set_files (&value, folder, NULL);
+    wait_for_drop_into (fixture, &value, fixture->bookmark_id);
+
+    assert_drop (fixture, &value, row_y (fixture, fixture->bookmark_id, 0.1), GDK_ACTION_COPY, NULL, index);
+    assert_drop (fixture, &value, row_y (fixture, fixture->bookmark_id, 0.9), GDK_ACTION_COPY, NULL, index + 1);
+    assert_drop (fixture, &value, row_y (fixture, fixture->bookmark_id, 0.5),
+                 GDK_ACTION_MOVE, fixture->bookmark_id, -1);
+    assert_drop (fixture, &value, row_y (fixture, "header:favorites", 0.5), GDK_ACTION_COPY, NULL, 0);
+    assert_drop (fixture, &value, row_y (fixture, "header:locations", 0.25), GDK_ACTION_COPY, NULL, n_bookmarks);
+    assert_drop (fixture, &value, row_y (fixture, "header:locations", 0.75), 0, NULL, -1);
+    wait_for_drop_into (fixture, &value, "home");
+    g_assert_cmpint (peregrine_sidebar_get_drop_action (fixture->sidebar, &value, row_y (fixture, "home", 0.1),
+                                                        &home_target, &home_index), !=, 0);
+    g_assert_cmpstr (home_target, ==, "home");
+    g_assert_cmpint (home_index, ==, -1);
+
+    g_assert_true (peregrine_sidebar_drop (fixture->sidebar, &value,
+                                           row_y (fixture, fixture->bookmark_id, 0.9), GDK_ACTION_COPY));
+    g_assert_cmpint (bookmark_index (fixture, folder), ==, index + 1);
+    g_assert_cmpint (bookmark_index (fixture, second), ==, index + 2);
+    ITER_CONTEXT_WHILE (!has_row (fixture, folder_id));
+    /* Nothing was copied into the bookmark. */
+    g_assert_true (g_file_query_exists (folder, NULL));
+
+    /* No new bookmarks into a collapsed Favorites. */
+    g_settings_set_strv (peregrine_preferences_get (), PEREGRINE_PREFERENCES_SIDEBAR_COLLAPSED_SECTIONS,
+                         (const char * const[]) { "favorites", NULL });
+    assert_drop (fixture, &value, row_y (fixture, "header:favorites", 0.5), 0, NULL, -1);
+    assert_drop (fixture, &value, row_y (fixture, "header:locations", 0.25), 0, NULL, -1);
+}
+
+/* A folder that is a bookmark already moves to where it is dropped, and
+ * the folders dropped with it follow it. */
+static void
+test_drop_existing_bookmark (Fixture       *fixture,
+                             gconstpointer  user_data)
+{
+    g_autoptr (GFile) second = make_folder (fixture, "second", TRUE);
+    g_autoptr (GFile) third = make_folder (fixture, "third", TRUE);
+    g_autoptr (GFile) folder = make_folder (fixture, "folder", FALSE);
+    g_autofree char *third_id = get_bookmark_id (third);
+    g_auto (GValue) value = G_VALUE_INIT;
+    int index = bookmark_index (fixture, fixture->bookmark);
+    guint n_bookmarks = g_list_length (nautilus_bookmark_list_get_all (fixture->bookmarks));
+
+    /* Before "third": the bookmark comes from above it. */
+    set_files (&value, fixture->bookmark, folder, NULL);
+    g_assert_true (peregrine_sidebar_drop (fixture->sidebar, &value,
+                                           row_y (fixture, third_id, 0.1), GDK_ACTION_COPY));
+    g_assert_cmpint (bookmark_index (fixture, second), ==, index);
+    g_assert_cmpint (bookmark_index (fixture, fixture->bookmark), ==, index + 1);
+    g_assert_cmpint (bookmark_index (fixture, folder), ==, index + 2);
+    g_assert_cmpint (bookmark_index (fixture, third), ==, index + 3);
+    g_assert_cmpuint (g_list_length (nautilus_bookmark_list_get_all (fixture->bookmarks)), ==, n_bookmarks + 1);
+}
+
+/* Any other file goes into the row it is dropped on, even on the edge of
+ * a Favorites row; Recent and headers take nothing. */
+static void
+test_drop_file (Fixture       *fixture,
+                gconstpointer  user_data)
+{
+    g_autoptr (GFile) file = g_file_new_build_filename (test_get_tmp_dir (), "file.txt", NULL);
+    g_autoptr (GFile) moved = g_file_get_child (fixture->bookmark, "file.txt");
+    g_autoptr (GFileOutputStream) stream = g_file_create (file, G_FILE_CREATE_NONE, NULL, NULL);
+    g_autoptr (NautilusFile) nautilus_file = NULL;
+    g_auto (GValue) value = G_VALUE_INIT;
+
+    g_assert_nonnull (stream);
+    g_output_stream_close (G_OUTPUT_STREAM (stream), NULL, NULL);
+    nautilus_file = load_file (file);
+    set_files (&value, file, NULL);
+    wait_for_drop_into (fixture, &value, fixture->bookmark_id);
+
+    assert_drop (fixture, &value, row_y (fixture, fixture->bookmark_id, 0.1),
+                 GDK_ACTION_MOVE, fixture->bookmark_id, -1);
+    assert_drop (fixture, &value, row_y (fixture, "header:favorites", 0.5), 0, NULL, -1);
+    assert_drop (fixture, &value, row_y (fixture, "header:locations", 0.25), 0, NULL, -1);
+    if (has_row (fixture, "recent"))
+    {
+        assert_drop (fixture, &value, row_y (fixture, "recent", 0.5), 0, NULL, -1);
+    }
+
+    /* The drop has not settled on one action: the preferred one, a move,
+     * is taken. */
+    g_assert_true (peregrine_sidebar_drop (fixture->sidebar, &value,
+                                           row_y (fixture, fixture->bookmark_id, 0.5),
+                                           GDK_ACTION_COPY | GDK_ACTION_MOVE));
+    for (guint i = 0; i < 500 && g_file_query_exists (file, NULL); i++)
+    {
+        while (g_main_context_iteration (NULL, FALSE))
+        {
+        }
+        g_usleep (10000);
+    }
+    g_assert_false (g_file_query_exists (file, NULL));
+    g_assert_true (g_file_query_exists (moved, NULL));
+}
+
+/* A dragged bookmark goes above or below the Favorites row it is over,
+ * Home's too, counted in the whole Favorites list, hidden items included.
+ * The GTK bookmarks file takes the bookmarks' new order. */
+static void
+test_reorder_bookmark (Fixture       *fixture,
+                       gconstpointer  user_data)
+{
+    g_autoptr (GFile) second = make_folder (fixture, "second", TRUE);
+    g_autoptr (GFile) third = make_folder (fixture, "third", TRUE);
+    g_autofree char *second_id = get_bookmark_id (second);
+    g_autofree char *third_id = get_bookmark_id (third);
+    g_auto (GValue) value = G_VALUE_INIT;
+    g_auto (GValue) home = G_VALUE_INIT;
+    int index = bookmark_index (fixture, fixture->bookmark);
+    int n_bookmarks = g_list_length (nautilus_bookmark_list_get_all (fixture->bookmarks));
+
+    set_dragged_row (&value, fixture, third_id);
+    assert_drop (fixture, &value, row_y (fixture, fixture->bookmark_id, 0.4), GDK_ACTION_MOVE, NULL, index);
+    assert_drop (fixture, &value, row_y (fixture, fixture->bookmark_id, 0.6), GDK_ACTION_MOVE, NULL, index + 1);
+    assert_drop (fixture, &value, row_y (fixture, "header:locations", 0.25), GDK_ACTION_MOVE, NULL, n_bookmarks);
+    assert_drop (fixture, &value, row_y (fixture, "home", 0.5), 0, NULL, -1);
+
+    g_assert_true (peregrine_sidebar_drop (fixture->sidebar, &value,
+                                           row_y (fixture, fixture->bookmark_id, 0.4), GDK_ACTION_MOVE));
+    g_assert_cmpint (bookmark_index (fixture, third), ==, index);
+    g_assert_cmpint (bookmark_index (fixture, fixture->bookmark), ==, index + 1);
+    g_assert_cmpint (bookmark_index (fixture, second), ==, index + 2);
+
+    /* With the bookmark above hidden, "second" is still at its own index. */
+    g_settings_set_strv (peregrine_preferences_get (), PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_ITEMS,
+                         (const char * const[]) { fixture->bookmark_id, NULL });
+    ITER_CONTEXT_WHILE (has_row (fixture, fixture->bookmark_id));
+    g_value_unset (&value);
+    set_dragged_row (&value, fixture, third_id);
+    assert_drop (fixture, &value, row_y (fixture, second_id, 0.6), GDK_ACTION_MOVE, NULL, index + 3);
+
+    set_dragged_row (&home, fixture, "home");
+    assert_drop (fixture, &home, row_y (fixture, second_id, 0.4), 0, NULL, -1);
 }
 
 static gboolean
@@ -514,6 +849,65 @@ wait_for_frames (GtkWidget *widget)
 
     ITER_CONTEXT_WHILE (frames < 3);
     gtk_widget_remove_tick_callback (widget, id);
+}
+
+static void
+get_edge_pixels (Fixture    *fixture,
+                 const char *css_class,
+                 guint32    *top_pixel,
+                 guint32    *bottom_pixel)
+{
+    for (guint attempt = 0; attempt < 10; attempt++)
+    {
+        GtkWidget *row;
+        graphene_rect_t box;
+        int x;
+
+        row_y (fixture, fixture->bookmark_id, 0);
+        row = GTK_WIDGET (get_row (fixture, fixture->bookmark_id));
+        g_object_add_weak_pointer (G_OBJECT (row), (gpointer *) &row);
+        if (css_class != NULL)
+        {
+            gtk_widget_add_css_class (row, css_class);
+        }
+        wait_for_frames (GTK_WIDGET (fixture->list_box));
+
+        if (row == NULL)
+        {
+            continue;
+        }
+
+        g_assert_true (gtk_widget_compute_bounds (row, row, &box));
+        x = box.origin.x + box.size.width / 2;
+        *top_pixel = get_pixel_at (row, x, ceilf (box.origin.y));
+        *bottom_pixel = get_pixel_at (row, x, floorf (box.origin.y + box.size.height) - 1);
+        if (css_class != NULL)
+        {
+            gtk_widget_remove_css_class (row, css_class);
+        }
+        g_object_remove_weak_pointer (G_OBJECT (row), (gpointer *) &row);
+
+        return;
+    }
+
+    g_assert_not_reached ();
+}
+
+static void
+test_drop_line_drawn (Fixture       *fixture,
+                      gconstpointer  user_data)
+{
+    guint32 top, bottom, top_before, bottom_before;
+
+    get_edge_pixels (fixture, NULL, &top, &bottom);
+
+    get_edge_pixels (fixture, "peregrine-sidebar-drop-before", &top_before, &bottom_before);
+    g_assert_cmphex (top_before, !=, top);
+    g_assert_cmphex (bottom_before, ==, bottom);
+
+    get_edge_pixels (fixture, "peregrine-sidebar-drop-after", &top_before, &bottom_before);
+    g_assert_cmphex (top_before, ==, top);
+    g_assert_cmphex (bottom_before, !=, bottom);
 }
 
 static GtkWidget *
@@ -935,6 +1329,11 @@ main (int   argc,
     nautilus_register_resource ();
     nautilus_ensure_extension_points ();
     nautilus_global_preferences_init ();
+    /* libadwaita's stylesheet, which defines the colours peregrine.css uses,
+     * and Peregrine's resources and peregrine.css, as at the application's
+     * startup. */
+    adw_init ();
+    peregrine_init ();
     tag_manager = nautilus_tag_manager_new_dummy ();
     test_init_config_dir ();
 
@@ -963,6 +1362,16 @@ main (int   argc,
                 fixture_set_up, test_keys, fixture_tear_down);
     g_test_add ("/peregrine/sidebar/focus-kept", Fixture, NULL,
                 fixture_set_up, test_focus_kept, fixture_tear_down);
+    g_test_add ("/peregrine/sidebar/drop-folder", Fixture, NULL,
+                fixture_set_up, test_drop_folder, fixture_tear_down);
+    g_test_add ("/peregrine/sidebar/drop-existing-bookmark", Fixture, NULL,
+                fixture_set_up, test_drop_existing_bookmark, fixture_tear_down);
+    g_test_add ("/peregrine/sidebar/drop-file", Fixture, NULL,
+                fixture_set_up, test_drop_file, fixture_tear_down);
+    g_test_add ("/peregrine/sidebar/reorder-bookmark", Fixture, NULL,
+                fixture_set_up, test_reorder_bookmark, fixture_tear_down);
+    g_test_add ("/peregrine/sidebar/drop-line-drawn", Fixture, NULL,
+                fixture_set_up, test_drop_line_drawn, fixture_tear_down);
     g_test_add ("/peregrine/sidebar/row-layout", Fixture, NULL,
                 fixture_set_up, test_row_layout, fixture_tear_down);
     g_test_add ("/peregrine/sidebar/row-sizes", Fixture, NULL,
