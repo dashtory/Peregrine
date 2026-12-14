@@ -1,6 +1,23 @@
 /* Peregrine's styles, loaded above src/resources/style.css.
  * Restyle here instead of editing upstream's stylesheet. */
 
+/* List view rows: no vertical gaps between rows, and alternating row
+ * backgrounds. The class follows the item's position (set by
+ * peregrine/peregrine-list-stripes.c), since :nth-child() flips while the
+ * list scrolls. Selection, hover and press keep upstream's look. */
+.nautilus-list-view columnview > listview,
+.nautilus-list-view.compact columnview > listview {
+  border-spacing: 0;
+}
+
+.nautilus-list-view columnview > listview > row {
+  border-radius: 6px;
+}
+
+.nautilus-list-view columnview > listview > row.peregrine-row-odd:not(:selected):not(:hover):not(:active) {
+  background-color: color-mix(in srgb, currentColor 5%, transparent);
+}
+
 /* Sidebar (peregrine/peregrine-sidebar.c). libadwaita's placessidebar rules
  * take the padding off rows, which upstream's sidebar puts back inside its
  * own row widget; Peregrine's rows get it back here, headers in line with

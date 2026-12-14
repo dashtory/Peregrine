@@ -9,6 +9,7 @@ peregrine_tests = {
   'test-peregrine-computer-directory': 'displayless',
   'test-peregrine-defaults': 'displayless',
   'test-peregrine-empty-trash': 'displayless',
+  'test-peregrine-list-stripes': 'display',
   'test-peregrine-preferences-dialog': 'display',
   'test-peregrine-settings': 'displayless',
   'test-peregrine-sidebar': 'display',
