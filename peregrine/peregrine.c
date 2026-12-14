@@ -14,6 +14,7 @@
 #include "peregrine-system-settings.h"
 #include "peregrine-terminal.h"
 
+#include <gio/gunixmounts.h>
 #include <gtk/gtk.h>
 
 #define PEREGRINE_CSS_RESOURCE "/io/github/dashtory/Peregrine/peregrine.css"
@@ -38,6 +39,13 @@ load_css (void)
  * Sets up Peregrine's layer. Called once from the application's startup,
  * after GTK is initialized and before any window exists.
  */
+void
+peregrine_read_mounts_once (void)
+{
+    g_list_free_full (g_unix_mount_entries_get (NULL),
+                      (GDestroyNotify) g_unix_mount_entry_free);
+}
+
 void
 peregrine_init (void)
 {

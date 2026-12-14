@@ -918,6 +918,8 @@ nautilus_application_init (NautilusApplication *self)
                                                  g_free,
                                                  NULL);
 
+    peregrine_read_mounts_once (); /* peregrine: before any thread reads them */
+
     self->undo_manager = nautilus_file_undo_manager_new ();
     self->tag_manager = nautilus_tag_manager_new ();
 
