@@ -842,6 +842,8 @@ on_view_drop (GtkDropTarget *target,
     g_autoptr (GFile) target_location = NULL;
     gboolean accepted = FALSE;
 
+    g_clear_handle_id (&priv->hover_timer_id, g_source_remove); /* peregrine: as on_item_drop (), for X11 */
+
     if (priv->drag_view_action == 0 || priv->dnd_disabled)
     {
         /* We didn't reject earlier because the view's location may change and,

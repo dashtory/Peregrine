@@ -8,6 +8,7 @@ peregrine_tests = {
   'test-application-identity': 'displayless',
   'test-peregrine-computer-directory': 'displayless',
   'test-peregrine-defaults': 'displayless',
+  'test-peregrine-drop-hover': 'display',
   'test-peregrine-empty-trash': 'displayless',
   'test-peregrine-grid-hit': 'display',
   'test-peregrine-grid-layout': 'display',
