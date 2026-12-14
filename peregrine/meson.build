@@ -1,15 +1,20 @@
 # Peregrine's layer: code that exists only in Peregrine. It builds into
 # libnautilus through `peregrine_sources`.
 
+subdir('resources/ui')
+
 peregrine_resources = gnome.compile_resources(
   'peregrine-resources',
   'resources/peregrine.gresource.xml',
+  dependencies: [peregrine_blueprints],
   source_dir: 'resources',
   c_name: 'peregrine',
   extra_args: '--manual-register',
 )
 
 peregrine_sources = files(
+  'peregrine-file-operations.c',
+  'peregrine-file-operations.h',
   'peregrine-preferences.c',
   'peregrine-preferences.h',
   'peregrine.c',

@@ -6,6 +6,8 @@
 peregrine_tests = {
   'test-application-identity': 'displayless',
   'test-peregrine-defaults': 'displayless',
+  'test-peregrine-empty-trash': 'displayless',
+  'test-peregrine-preferences-dialog': 'display',
   'test-peregrine-settings': 'displayless',
   'test-peregrine-tree-move': 'display',
   'test-peregrine-zoom-standard': 'display',

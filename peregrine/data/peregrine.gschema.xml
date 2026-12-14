@@ -3,5 +3,10 @@
      meaning and live in data/org.gnome.nautilus.gschema.xml. -->
 <schemalist>
   <schema path="/io/github/dashtory/Peregrine/extra/" id="io.github.dashtory.Peregrine.extra" gettext-domain="peregrine-extra">
+    <key type="b" name="confirm-empty-trash">
+      <default>true</default>
+      <summary>Ask before emptying the Trash</summary>
+      <description>If set to false, the Trash is emptied without asking for confirmation.</description>
+    </key>
   </schema>
 </schemalist>

@@ -1,0 +1,11 @@
+using Gtk 4.0;
+using Adw 1;
+
+Adw.PreferencesGroup peregrine_preferences_group {
+  title: _("Advanced");
+
+  Adw.SwitchRow confirm_empty_trash_row {
+    title: _("Ask Before Emptying the _Trash");
+    use-underline: true;
+  }
+}

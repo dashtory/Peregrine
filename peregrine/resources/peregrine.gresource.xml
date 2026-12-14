@@ -2,5 +2,7 @@
 <gresources>
   <gresource prefix="/io/github/dashtory/Peregrine">
     <file>peregrine.css</file>
+    <!-- Compiled from the blueprint into the build directory. -->
+    <file alias="ui/peregrine-preferences.ui">peregrine-preferences.ui</file>
   </gresource>
 </gresources>

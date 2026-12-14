@@ -21,6 +21,7 @@
 
 #include "nautilus-file-operations.h"
 
+#include "peregrine/peregrine-file-operations.h"
 #include "nautilus-file-changes-queue.h"
 
 #include "nautilus-progress-info.h"
@@ -7268,6 +7269,8 @@ nautilus_file_operations_empty_trash (GtkWidget                      *parent_vie
 
     job = op_job_new (EmptyTrashJob, parent_window, dbus_data);
     job->should_confirm = ask_confirmation;
+    /* peregrine: the "Ask before emptying the Trash" setting */
+    job->should_confirm = peregrine_empty_trash_needs_confirmation (job->should_confirm);
 
     inhibit_power_manager ((CommonJob *) job, _("Emptying Trash"));
 

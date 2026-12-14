@@ -6,10 +6,15 @@
 
 #pragma once
 
+#include <adwaita.h>
 #include <gio/gio.h>
 
 G_BEGIN_DECLS
 
+#define PEREGRINE_PREFERENCES_CONFIRM_EMPTY_TRASH "confirm-empty-trash"
+
 GSettings *peregrine_preferences_get (void);
+
+void peregrine_preferences_dialog_setup (AdwPreferencesDialog *dialog);
 
 G_END_DECLS

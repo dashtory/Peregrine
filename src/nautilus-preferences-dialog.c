@@ -14,6 +14,7 @@
 #include <adwaita.h>
 #include <glib/gi18n.h>
 
+#include "peregrine/peregrine-preferences.h"
 #include "nautilus-date-utilities.h"
 #include "nautilus-global-preferences.h"
 
@@ -219,6 +220,8 @@ nautilus_preferences_dialog_show (GtkWidget *parent)
     nautilus_preferences_dialog_setup (builder);
 
     preferences_dialog = ADW_PREFERENCES_DIALOG (gtk_builder_get_object (builder, "preferences_dialog"));
+    /* peregrine: its own settings */
+    peregrine_preferences_dialog_setup (preferences_dialog);
     g_object_add_weak_pointer (G_OBJECT (preferences_dialog), (gpointer *) &preferences_dialog);
 
     date_time_action = g_settings_create_action (nautilus_preferences,
