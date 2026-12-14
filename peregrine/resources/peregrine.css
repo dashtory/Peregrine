@@ -296,7 +296,9 @@ placessidebar row.peregrine-spring-blink:drop(active) {
 /* Narrow margins around the files instead of upstream's 24px on the sides
  * and 16px above the list: 10px on the sides, the first row 5px below the
  * column headers. The listview's negative margins and the rows' positive
- * ones keep upstream's way of extending rubberbanding into the padding. */
+ * ones keep upstream's way of extending rubberbanding into the padding.
+ * The minimum width offsets the negative margins, so that an empty list
+ * never asks for less than nothing. */
 .nautilus-list-view columnview {
   padding-left: 10px;
   padding-right: 10px;
@@ -305,6 +307,7 @@ placessidebar row.peregrine-spring-blink:drop(active) {
 .nautilus-list-view columnview > listview {
   margin-left: -10px;
   margin-right: -10px;
+  min-width: 20px;
   padding-top: 5px;
   padding-bottom: 10px;
 }
