@@ -19,6 +19,7 @@ G_BEGIN_DECLS
 #define PEREGRINE_ROW_JOINS_ABOVE_CLASS "peregrine-row-joins-above"
 #define PEREGRINE_ROW_JOINS_BELOW_CLASS "peregrine-row-joins-below"
 
-void peregrine_list_stripes_track_cell (NautilusViewCell *cell);
+void peregrine_list_stripes_track_cell   (NautilusViewCell *cell);
+void peregrine_list_stripes_update_joins (GtkWidget        *list_view);
 
 G_END_DECLS

@@ -10,6 +10,7 @@
 
 #include "peregrine-grid-hit.h"
 #include "peregrine-grid-layout.h"
+#include "peregrine-rubberband.h"
 #include "peregrine-tree-motion.h"
 #include "nautilus-enums.h"
 #include "nautilus-grid-cell.h"
@@ -106,13 +107,16 @@ update_joins (GtkWidget         *row,
               GtkSelectionModel *selection,
               guint              position)
 {
+    GtkWidget *list = gtk_widget_get_parent (row);
     guint n_items = (selection != NULL) ? g_list_model_get_n_items (G_LIST_MODEL (selection)) : 0;
-    gboolean selected = position < n_items && gtk_selection_model_is_selected (selection, position);
+    gboolean selected = position < n_items && peregrine_rubberband_is_selected (list, selection, position);
 
     set_class (row, PEREGRINE_ROW_JOINS_ABOVE_CLASS,
-               selected && position > 0 && gtk_selection_model_is_selected (selection, position - 1));
+               selected && position > 0 &&
+               peregrine_rubberband_is_selected (list, selection, position - 1));
     set_class (row, PEREGRINE_ROW_JOINS_BELOW_CLASS,
-               selected && position + 1 < n_items && gtk_selection_model_is_selected (selection, position + 1));
+               selected && position + 1 < n_items &&
+               peregrine_rubberband_is_selected (list, selection, position + 1));
 }
 
 static void
@@ -134,6 +138,24 @@ update_all_joins (FillState *state)
         {
             update_joins (row, state->selection, position);
         }
+    }
+}
+
+/**
+ * peregrine_list_stripes_update_joins:
+ * @list_view: the list inside the list view's column view
+ *
+ * Joins adjacent selected rows anew, after something other than the
+ * selection changed which rows show as selected.
+ */
+void
+peregrine_list_stripes_update_joins (GtkWidget *list_view)
+{
+    FillState *state = g_object_get_data (G_OBJECT (gtk_widget_get_parent (list_view)), FILL_STATE_KEY);
+
+    if (state != NULL)
+    {
+        update_all_joins (state);
     }
 }
 
@@ -532,6 +554,9 @@ peregrine_list_stripes_track_cell (NautilusViewCell *cell)
         peregrine_grid_layout_track_cell (cell);
         peregrine_grid_hit_track_cell (cell);
     }
+
+    /* First, so a row's joins see its own marks. */
+    peregrine_rubberband_track_cell (cell);
 
     g_signal_connect (cell, "notify::position", G_CALLBACK (update_row), NULL);
     g_signal_connect (cell, "map", G_CALLBACK (update_row), NULL);

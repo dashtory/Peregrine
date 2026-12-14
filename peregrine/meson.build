@@ -28,6 +28,8 @@ peregrine_sources = files(
   'peregrine-list-stripes.h',
   'peregrine-preferences.c',
   'peregrine-preferences.h',
+  'peregrine-rubberband.c',
+  'peregrine-rubberband.h',
   'peregrine-sidebar-model.c',
   'peregrine-sidebar-model.h',
   'peregrine-sidebar-resize.c',

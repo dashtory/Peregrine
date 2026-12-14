@@ -16,6 +16,7 @@
 #include "nautilus-file.h"
 #include "nautilus-global-preferences.h"
 #include "peregrine/peregrine-list-stripes.h"
+#include "peregrine/peregrine-rubberband.h"
 #include "peregrine/peregrine-tree-drop.h"
 
 #ifdef GDK_WINDOWING_X11
@@ -250,7 +251,7 @@ on_item_click_pressed (GtkGestureClick *gesture,
                                  n_press == 1 &&
                                  !selection_mode);
 
-    rubberband_set_state (self, FALSE);
+    rubberband_set_state (self, peregrine_rubberband_press_starts_band (cell, GTK_GESTURE (gesture), x, y)); /* peregrine: a selection rectangle starts from a row */
 
     /* It's safe to claim event sequence on press in the following cases because
      * they don't interfere with touch scrolling. */
@@ -410,7 +411,7 @@ on_item_drag_prepare (GtkDragSource *source,
     GdkDragAction actions;
     gint scale_factor;
 
-    if (priv->dnd_disabled)
+    if (priv->dnd_disabled || peregrine_rubberband_press_starts_band (cell, GTK_GESTURE (source), x, y)) /* peregrine: a selection rectangle starts from a row */
     {
         return NULL;
     }

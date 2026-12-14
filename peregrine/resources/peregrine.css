@@ -184,15 +184,99 @@
   margin-left: -4px;
 }
 
+/* While a selection rectangle is dragged, rows and items show the
+ * selection it will make when let go (classes set by
+ * peregrine/peregrine-rubberband.c): selected ones like the selection above,
+ * unselected ones as if not selected. GTK also marks the rows under the
+ * rectangle :active. In the list the rows alone show where the rectangle
+ * is; the grid keeps it. */
+.nautilus-list-view columnview > listview > row.peregrine-rubberband-selected:not(:selected),
+.nautilus-list-view columnview > listview > row.peregrine-rubberband-selected.activatable:hover:not(:selected),
+.nautilus-list-view columnview > listview > row.peregrine-rubberband-selected.activatable:active:not(:selected) {
+  background-color: @accent_bg_color;
+  color: @accent_fg_color;
+}
+
+.nautilus-list-view columnview > listview > row.peregrine-rubberband-selected:not(:selected):backdrop,
+.nautilus-list-view columnview > listview > row.peregrine-rubberband-selected.activatable:hover:not(:selected):backdrop,
+.nautilus-list-view columnview > listview > row.peregrine-rubberband-selected.activatable:active:not(:selected):backdrop {
+  background-color: color-mix(in srgb, var(--view-fg-color) 14%, transparent);
+  color: inherit;
+}
+
+.nautilus-list-view columnview > listview > row.peregrine-rubberband-unselected:selected,
+.nautilus-list-view columnview > listview > row.peregrine-rubberband-unselected.activatable:selected:hover,
+.nautilus-list-view columnview > listview > row.peregrine-rubberband-unselected.activatable:selected:active {
+  background-color: transparent;
+  color: inherit;
+}
+
+.nautilus-list-view columnview > listview > row.peregrine-row-odd.peregrine-rubberband-unselected:selected,
+.nautilus-list-view columnview > listview > row.peregrine-row-odd.peregrine-rubberband-unselected.activatable:selected:hover,
+.nautilus-list-view columnview > listview > row.peregrine-row-odd.peregrine-rubberband-unselected.activatable:selected:active {
+  background-color: color-mix(in srgb, currentColor 5%, transparent);
+}
+
+.nautilus-list-view columnview > listview > rubberband {
+  opacity: 0;
+}
+
+.nautilus-grid-view gridview > child.peregrine-rubberband-selected .nautilus-image {
+  background-color: color-mix(in srgb, currentColor 10%, transparent);
+  border-radius: 1px;
+  box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.nautilus-grid-view gridview > child.peregrine-rubberband-selected .nautilus-image.file-thumbnail {
+  box-shadow: 0px 1px 1px 1px rgba(0,0,0,0.18),
+              0px 0px 0px 1px var(--shade-color),
+              0px 2px 0px 0px var(--shade-color),
+              0 0 0 5px color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.nautilus-grid-view gridview > child.peregrine-rubberband-selected .icon-ui-labels-box > label:first-child {
+  background-color: @accent_bg_color;
+  color: @accent_fg_color;
+  border-radius: 4px;
+  box-shadow: -3px 0 @accent_bg_color, 3px 0 @accent_bg_color;
+}
+
+.nautilus-grid-view gridview > child.peregrine-rubberband-selected:backdrop .icon-ui-labels-box > label:first-child {
+  background-color: color-mix(in srgb, var(--view-fg-color) 14%, transparent);
+  color: inherit;
+  box-shadow: -3px 0 color-mix(in srgb, var(--view-fg-color) 14%, transparent),
+              3px 0 color-mix(in srgb, var(--view-fg-color) 14%, transparent);
+}
+
+/* Upstream's own styles of the icon and thumbnail. */
+.nautilus-grid-view gridview > child.peregrine-rubberband-unselected:selected .nautilus-image {
+  background-color: transparent;
+  box-shadow: none;
+}
+
+.nautilus-grid-view gridview > child.peregrine-rubberband-unselected:selected .nautilus-image.file-thumbnail {
+  background: url('/org/gnome/nautilus/image/checkerboard.png') repeat;
+  box-shadow: 0px 1px 1px 1px rgba(0,0,0,0.18),
+              0px 0px 0px 1px var(--shade-color),
+              0px 2px 0px 0px var(--shade-color);
+}
+
+.nautilus-grid-view gridview > child.peregrine-rubberband-unselected:selected .icon-ui-labels-box > label:first-child,
+.nautilus-grid-view gridview > child.peregrine-rubberband-unselected:selected:backdrop .icon-ui-labels-box > label:first-child {
+  background-color: transparent;
+  color: inherit;
+  box-shadow: none;
+}
+
 /* Adjacent selected rows make one block: only its top and bottom are
  * rounded (classes set by peregrine/peregrine-list-stripes.c, only on rows
  * that show as selected). */
-.nautilus-list-view columnview > listview > row.peregrine-row-joins-above:selected {
+.nautilus-list-view columnview > listview > row.peregrine-row-joins-above {
   border-top-left-radius: 0;
   border-top-right-radius: 0;
 }
 
-.nautilus-list-view columnview > listview > row.peregrine-row-joins-below:selected {
+.nautilus-list-view columnview > listview > row.peregrine-row-joins-below {
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;
 }

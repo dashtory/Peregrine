@@ -15,6 +15,7 @@ peregrine_tests = {
   'test-peregrine-list-fit': 'display',
   'test-peregrine-list-stripes': 'display',
   'test-peregrine-preferences-dialog': 'display',
+  'test-peregrine-rubberband': 'display',
   'test-peregrine-settings': 'displayless',
   'test-peregrine-sidebar': 'display',
   'test-peregrine-sidebar-cloud': 'display',
