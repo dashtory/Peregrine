@@ -181,6 +181,17 @@ test_sidebar_page (void)
     g_assert_nonnull (find_check (sidebar_page, "Removable Media"));
     g_assert_nonnull (find_check (sidebar_page, "Connected Servers"));
 
+#ifdef HAVE_CLOUDPROVIDERS
+    /* Cloud accounts as one kind, shown by default. */
+    check = find_check (sidebar_page, "Cloud Storage");
+    g_assert_nonnull (check);
+    g_assert_true (gtk_check_button_get_active (check));
+    gtk_check_button_set_active (check, FALSE);
+    g_assert_true (key_has (PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_DRIVE_KINDS, "cloud"));
+    gtk_check_button_set_active (check, TRUE);
+    g_assert_false (key_has (PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_DRIVE_KINDS, "cloud"));
+#endif
+
     /* With upstream's sidebar in windows, the page has nothing to set. */
     g_settings_set_boolean (settings, PEREGRINE_PREFERENCES_OWN_SIDEBAR, FALSE);
     g_assert_false (gtk_widget_get_visible (sidebar_page));

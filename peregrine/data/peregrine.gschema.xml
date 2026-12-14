@@ -37,7 +37,7 @@
     <key type="as" name="sidebar-hidden-drive-kinds">
       <default>[]</default>
       <summary>Kinds of drives left out of the sidebar</summary>
-      <description>Drives of these kinds are not listed in the sidebar: "internal", "external", "removable", "server".</description>
+      <description>Drives of these kinds are not listed in the sidebar: "internal", "external", "removable", "server"; "cloud" leaves out cloud storage accounts.</description>
     </key>
   </schema>
 </schemalist>

@@ -11,6 +11,9 @@
 #include "peregrine-sidebar.h"
 
 #include <glib/gi18n.h>
+#ifdef HAVE_CLOUDPROVIDERS
+#include <cloudproviders.h>
+#endif
 
 #include "nautilus-application.h"
 #include "nautilus-bookmark.h"
@@ -624,7 +627,14 @@ create_row (gpointer object,
         gtk_accessible_update_relation (GTK_ACCESSIBLE (icon),
                                         GTK_ACCESSIBLE_RELATION_LABELLED_BY, label, NULL, -1);
 
-        if (location != NULL && g_file_is_native (location))
+        if (peregrine_sidebar_item_get_kind (item) == PEREGRINE_SIDEBAR_ITEM_CLOUD)
+        {
+            /* translators: %s is the name of a cloud provider for files */
+            g_autofree char *tooltip = g_strdup_printf (_("Open %s"), peregrine_sidebar_item_get_label (item));
+
+            gtk_widget_set_tooltip_text (row, tooltip);
+        }
+        else if (location != NULL && g_file_is_native (location))
         {
             g_autofree char *path = g_file_get_path (location);
 
@@ -667,6 +677,16 @@ create_row (gpointer object,
                                                         g_variant_new_string (peregrine_sidebar_item_get_id (item)));
                 gtk_box_append (GTK_BOX (box), eject);
             }
+        }
+
+        /* A cloud account's sync status, where a drive's eject button is. */
+        if (peregrine_sidebar_item_get_end_icon (item) != NULL)
+        {
+            GtkWidget *status = gtk_image_new_from_gicon (peregrine_sidebar_item_get_end_icon (item));
+
+            gtk_widget_add_css_class (status, "peregrine-sidebar-status");
+            gtk_widget_set_valign (status, GTK_ALIGN_CENTER);
+            gtk_box_append (GTK_BOX (box), status);
         }
     }
 
@@ -1316,6 +1336,32 @@ peregrine_sidebar_get_item_menu (PeregrineSidebar *self,
     {
         append_item_action (open_section, _("Open in New _Tab"), "open-tab", id);
         append_item_action (open_section, _("Open in New _Window"), "open-window", id);
+    }
+
+    if (peregrine_sidebar_item_get_kind (item) == PEREGRINE_SIDEBAR_ITEM_CLOUD)
+    {
+        /* Upstream's menu (build_popup_menu_using_gmenu ()): the provider's
+         * own entries after the open ones; their actions are under
+         * "cloudprovider". No Properties, as upstream. */
+        menu = g_menu_new ();
+        append_section (menu, open_section);
+#ifdef HAVE_CLOUDPROVIDERS
+        {
+            CloudProvidersAccount *account = CLOUD_PROVIDERS_ACCOUNT (peregrine_sidebar_item_get_cloud_account (item));
+            GMenuModel *provider_menu = cloud_providers_account_get_menu_model (account);
+            GActionGroup *provider_actions = cloud_providers_account_get_action_group (account);
+
+            if (provider_menu != NULL && provider_actions != NULL)
+            {
+                g_menu_append_section (menu, NULL, provider_menu);
+                gtk_widget_insert_action_group (GTK_WIDGET (self), "cloudprovider", provider_actions);
+            }
+        }
+#endif
+        append_item_action (hide_section, P_ ("_Hide from Sidebar"), "hide", id);
+        append_section (menu, hide_section);
+
+        return G_MENU_MODEL (menu);
     }
 
     if (peregrine_sidebar_item_get_kind (item) == PEREGRINE_SIDEBAR_ITEM_BOOKMARK)

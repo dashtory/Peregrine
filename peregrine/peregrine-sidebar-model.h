@@ -29,6 +29,7 @@ typedef enum
     PEREGRINE_SIDEBAR_ITEM_PLACE,
     PEREGRINE_SIDEBAR_ITEM_BOOKMARK,
     PEREGRINE_SIDEBAR_ITEM_DRIVE,
+    PEREGRINE_SIDEBAR_ITEM_CLOUD,
 } PeregrineSidebarItemKind;
 
 /* Kinds of drives the user can list or leave out as a group in Settings;
@@ -41,21 +42,24 @@ typedef enum
     PEREGRINE_SIDEBAR_DRIVE_EXTERNAL,
     PEREGRINE_SIDEBAR_DRIVE_REMOVABLE,
     PEREGRINE_SIDEBAR_DRIVE_SERVER,
+    PEREGRINE_SIDEBAR_DRIVE_CLOUD,
 } PeregrineSidebarDriveKind;
 
 #define PEREGRINE_TYPE_SIDEBAR_ITEM (peregrine_sidebar_item_get_type ())
 G_DECLARE_FINAL_TYPE (PeregrineSidebarItem, peregrine_sidebar_item,
                       PEREGRINE, SIDEBAR_ITEM, GObject)
 
-PeregrineSidebarSection    peregrine_sidebar_item_get_section    (PeregrineSidebarItem *self);
-PeregrineSidebarItemKind   peregrine_sidebar_item_get_kind       (PeregrineSidebarItem *self);
-PeregrineSidebarDriveKind  peregrine_sidebar_item_get_drive_kind (PeregrineSidebarItem *self);
-const char                *peregrine_sidebar_item_get_id         (PeregrineSidebarItem *self);
-const char                *peregrine_sidebar_item_get_label      (PeregrineSidebarItem *self);
-GIcon                     *peregrine_sidebar_item_get_icon       (PeregrineSidebarItem *self);
-GFile                     *peregrine_sidebar_item_get_location   (PeregrineSidebarItem *self);
-GVolume                   *peregrine_sidebar_item_get_volume     (PeregrineSidebarItem *self);
-GMount                    *peregrine_sidebar_item_get_mount      (PeregrineSidebarItem *self);
+PeregrineSidebarSection    peregrine_sidebar_item_get_section       (PeregrineSidebarItem *self);
+PeregrineSidebarItemKind   peregrine_sidebar_item_get_kind          (PeregrineSidebarItem *self);
+PeregrineSidebarDriveKind  peregrine_sidebar_item_get_drive_kind    (PeregrineSidebarItem *self);
+const char                *peregrine_sidebar_item_get_id            (PeregrineSidebarItem *self);
+const char                *peregrine_sidebar_item_get_label         (PeregrineSidebarItem *self);
+GIcon                     *peregrine_sidebar_item_get_icon          (PeregrineSidebarItem *self);
+GFile                     *peregrine_sidebar_item_get_location      (PeregrineSidebarItem *self);
+GVolume                   *peregrine_sidebar_item_get_volume        (PeregrineSidebarItem *self);
+GMount                    *peregrine_sidebar_item_get_mount         (PeregrineSidebarItem *self);
+GIcon                     *peregrine_sidebar_item_get_end_icon      (PeregrineSidebarItem *self);
+GObject                   *peregrine_sidebar_item_get_cloud_account (PeregrineSidebarItem *self);
 
 #define PEREGRINE_TYPE_SIDEBAR_MODEL (peregrine_sidebar_model_get_type ())
 G_DECLARE_FINAL_TYPE (PeregrineSidebarModel, peregrine_sidebar_model,

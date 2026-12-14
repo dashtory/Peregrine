@@ -10,6 +10,9 @@
 
 #include <glib/gi18n.h>
 #include <gtk/gtk.h>
+#ifdef HAVE_CLOUDPROVIDERS
+#include <cloudproviders.h>
+#endif
 
 #include "nautilus-bookmark.h"
 #include "nautilus-file-utilities.h"
@@ -34,6 +37,8 @@ struct _PeregrineSidebarItem
     GFile *location;
     GVolume *volume;
     GMount *mount;
+    GIcon *end_icon;
+    GObject *cloud_account;
 };
 
 G_DEFINE_FINAL_TYPE (PeregrineSidebarItem, peregrine_sidebar_item, G_TYPE_OBJECT)
@@ -49,6 +54,8 @@ peregrine_sidebar_item_finalize (GObject *object)
     g_clear_object (&self->location);
     g_clear_object (&self->volume);
     g_clear_object (&self->mount);
+    g_clear_object (&self->end_icon);
+    g_clear_object (&self->cloud_account);
 
     G_OBJECT_CLASS (peregrine_sidebar_item_parent_class)->finalize (object);
 }
@@ -169,6 +176,29 @@ peregrine_sidebar_item_get_mount (PeregrineSidebarItem *self)
     return self->mount;
 }
 
+/**
+ * peregrine_sidebar_item_get_end_icon:
+ *
+ * Returns: (nullable): the icon at the end of the row: a cloud account's
+ * sync status, as upstream shows it.
+ */
+GIcon *
+peregrine_sidebar_item_get_end_icon (PeregrineSidebarItem *self)
+{
+    return self->end_icon;
+}
+
+/**
+ * peregrine_sidebar_item_get_cloud_account:
+ *
+ * Returns: (nullable): the item's CloudProvidersAccount, for a cloud item.
+ */
+GObject *
+peregrine_sidebar_item_get_cloud_account (PeregrineSidebarItem *self)
+{
+    return self->cloud_account;
+}
+
 /* Drives */
 
 /**
@@ -219,6 +249,11 @@ peregrine_sidebar_drive_kind_to_string (PeregrineSidebarDriveKind kind)
         case PEREGRINE_SIDEBAR_DRIVE_SERVER:
         {
             return "server";
+        }
+
+        case PEREGRINE_SIDEBAR_DRIVE_CLOUD:
+        {
+            return "cloud";
         }
 
         case PEREGRINE_SIDEBAR_DRIVE_NONE:
@@ -379,6 +414,11 @@ struct _PeregrineSidebarModel
     NautilusBookmarkList *bookmarks;
     GVolumeMonitor *volume_monitor;
     guint rebuild_id;
+#ifdef HAVE_CLOUDPROVIDERS
+    CloudProvidersCollector *cloud_collector;
+    /* Providers and accounts whose signals reach queue_rebuild (). */
+    GPtrArray *cloud_watched;
+#endif
 };
 
 G_DEFINE_FINAL_TYPE (PeregrineSidebarModel, peregrine_sidebar_model, G_TYPE_OBJECT)
@@ -403,6 +443,122 @@ peregrine_sidebar_model_shows_recent (void)
 
     return enabled && schemes != NULL && g_strv_contains (schemes, SCHEME_RECENT);
 }
+
+static void queue_rebuild (PeregrineSidebarModel *self);
+
+/* Cloud accounts */
+
+#ifdef HAVE_CLOUDPROVIDERS
+
+static void
+unwatch_cloud (PeregrineSidebarModel *self)
+{
+    for (guint i = 0; i < self->cloud_watched->len; i++)
+    {
+        g_signal_handlers_disconnect_by_data (self->cloud_watched->pdata[i], self);
+    }
+    g_ptr_array_set_size (self->cloud_watched, 0);
+}
+
+/* Upstream's rule (create_cloud_provider_account_row () in
+ * nautilus-sidebar.c): a row only for an account with an icon, a name, a
+ * path and a known status; the status gives the end icon. */
+static PeregrineSidebarItem *
+cloud_item_new (CloudProvidersAccount *account)
+{
+    GIcon *icon = cloud_providers_account_get_icon (account);
+    const char *name = cloud_providers_account_get_name (account);
+    const char *path = cloud_providers_account_get_path (account);
+    const char *end_icon_name;
+    g_autoptr (GFile) location = NULL;
+    g_autofree char *uri = NULL;
+    g_autofree char *id = NULL;
+    PeregrineSidebarItem *item;
+
+    if (icon == NULL || name == NULL || path == NULL)
+    {
+        return NULL;
+    }
+
+    switch (cloud_providers_account_get_status (account))
+    {
+        case CLOUD_PROVIDERS_ACCOUNT_STATUS_IDLE:
+        {
+            end_icon_name = NULL;
+            break;
+        }
+
+        case CLOUD_PROVIDERS_ACCOUNT_STATUS_SYNCING:
+        {
+            end_icon_name = "emblem-synchronizing-symbolic";
+            break;
+        }
+
+        case CLOUD_PROVIDERS_ACCOUNT_STATUS_ERROR:
+        {
+            end_icon_name = "dialog-warning-symbolic";
+            break;
+        }
+
+        case CLOUD_PROVIDERS_ACCOUNT_STATUS_INVALID:
+        default:
+        {
+            return NULL;
+        }
+    }
+
+    location = g_file_new_for_path (path);
+    uri = g_file_get_uri (location);
+    id = g_strconcat ("cloud:", uri, NULL);
+    item = item_new (PEREGRINE_SIDEBAR_SECTION_LOCATIONS, PEREGRINE_SIDEBAR_ITEM_CLOUD,
+                     id, name, icon, location);
+    item->drive_kind = PEREGRINE_SIDEBAR_DRIVE_CLOUD;
+    item->end_icon = (end_icon_name != NULL) ? g_themed_icon_new (end_icon_name) : NULL;
+    item->cloud_account = G_OBJECT (g_object_ref (account));
+
+    return item;
+}
+
+/* Every account is watched, not only those that are not ready yet as
+ * upstream does, so that the status icon follows the status. */
+static void
+add_cloud_accounts (PeregrineSidebarModel *self,
+                    GPtrArray             *items)
+{
+    const char *account_signals[] =
+    {
+        "notify::name", "notify::status", "notify::status-details", "notify::icon", "notify::path",
+    };
+
+    unwatch_cloud (self);
+
+    for (GList *l = cloud_providers_collector_get_providers (self->cloud_collector); l != NULL; l = l->next)
+    {
+        CloudProvidersProvider *provider = l->data;
+
+        g_signal_connect_swapped (provider, "accounts-changed", G_CALLBACK (queue_rebuild), self);
+        g_ptr_array_add (self->cloud_watched, g_object_ref (provider));
+
+        for (GList *ll = cloud_providers_provider_get_accounts (provider); ll != NULL; ll = ll->next)
+        {
+            CloudProvidersAccount *account = ll->data;
+            PeregrineSidebarItem *item = cloud_item_new (account);
+
+            for (guint i = 0; i < G_N_ELEMENTS (account_signals); i++)
+            {
+                g_signal_connect_swapped (account, account_signals[i], G_CALLBACK (queue_rebuild), self);
+            }
+            g_ptr_array_add (self->cloud_watched, g_object_ref (account));
+
+            if (item != NULL)
+            {
+                g_ptr_array_add (items, item);
+            }
+        }
+    }
+}
+
+#endif
 
 static void
 add_header (GPtrArray               *items,
@@ -462,6 +618,9 @@ rebuild (PeregrineSidebarModel *self)
                                        peregrine_computer_get_name (), "computer-symbolic",
                                        PEREGRINE_COMPUTER_VIEW_URI));
     add_drives (items);
+#ifdef HAVE_CLOUDPROVIDERS
+    add_cloud_accounts (self, items);
+#endif
     g_ptr_array_add (items, place_new (PEREGRINE_SIDEBAR_SECTION_LOCATIONS, "network",
                                        _("Network"), "network-computer-symbolic",
                                        SCHEME_NETWORK_VIEW ":///"));
@@ -503,6 +662,15 @@ peregrine_sidebar_model_dispose (GObject *object)
         g_signal_handlers_disconnect_by_data (self->volume_monitor, self);
     }
     g_signal_handlers_disconnect_by_data (nautilus_trash_monitor_get (), self);
+#ifdef HAVE_CLOUDPROVIDERS
+    if (self->cloud_collector != NULL)
+    {
+        unwatch_cloud (self);
+        g_signal_handlers_disconnect_by_data (self->cloud_collector, self);
+        g_clear_object (&self->cloud_collector);
+    }
+    g_clear_pointer (&self->cloud_watched, g_ptr_array_unref);
+#endif
     g_clear_object (&self->volume_monitor);
     g_clear_object (&self->bookmarks);
     g_clear_object (&self->items);
@@ -520,6 +688,9 @@ static void
 peregrine_sidebar_model_init (PeregrineSidebarModel *self)
 {
     self->items = g_list_store_new (PEREGRINE_TYPE_SIDEBAR_ITEM);
+#ifdef HAVE_CLOUDPROVIDERS
+    self->cloud_watched = g_ptr_array_new_with_free_func (g_object_unref);
+#endif
 }
 
 /**
@@ -550,6 +721,10 @@ peregrine_sidebar_model_new (NautilusBookmarkList *bookmarks)
     }
     g_signal_connect_swapped (nautilus_trash_monitor_get (), "trash-state-changed",
                               G_CALLBACK (queue_rebuild), self);
+#ifdef HAVE_CLOUDPROVIDERS
+    self->cloud_collector = cloud_providers_collector_dup_singleton ();
+    g_signal_connect_swapped (self->cloud_collector, "providers-changed", G_CALLBACK (queue_rebuild), self);
+#endif
 
     rebuild (self);
 

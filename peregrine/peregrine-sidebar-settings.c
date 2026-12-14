@@ -299,6 +299,10 @@ peregrine_sidebar_settings_page_new (NautilusBookmarkList *bookmarks)
              P_ ("Removable Media"), P_ ("SD cards and discs"));
     add_row (state, group, ROW_DRIVE_KIND, "server", NULL,
              P_ ("Connected Servers"), P_ ("Shares on other computers"));
+#ifdef HAVE_CLOUDPROVIDERS
+    add_row (state, group, ROW_DRIVE_KIND, "cloud", NULL,
+             P_ ("Cloud Storage"), P_ ("Folders kept in sync by cloud apps"));
+#endif
     add_row (state, group, ROW_ITEM, "network", NULL, _("Network"), NULL);
 
     g_signal_connect_object (settings, "changed::" PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_ITEMS,

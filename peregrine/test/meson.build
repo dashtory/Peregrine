@@ -11,6 +11,7 @@ peregrine_tests = {
   'test-peregrine-preferences-dialog': 'display',
   'test-peregrine-settings': 'displayless',
   'test-peregrine-sidebar': 'display',
+  'test-peregrine-sidebar-cloud': 'display',
   'test-peregrine-sidebar-model': 'displayless',
   'test-peregrine-tree-move': 'display',
   'test-peregrine-zoom-standard': 'display',
@@ -18,6 +19,11 @@ peregrine_tests = {
 
 foreach test_name, suite : peregrine_tests
   if suite == 'display' and get_option('tests') != 'all'
+    continue
+  endif
+  # Cloud accounts need libcloudproviders and its exporter for the fake
+  # provider.
+  if test_name == 'test-peregrine-sidebar-cloud' and not cloudproviders.found()
     continue
   endif
 

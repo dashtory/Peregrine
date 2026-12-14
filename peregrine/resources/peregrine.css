@@ -81,6 +81,15 @@ placessidebar.peregrine-sidebar row.peregrine-sidebar-header.peregrine-sidebar-c
   -gtk-icon-transform: rotate(90deg);
 }
 
+/* A cloud account's sync status, in the eject button's place, size and
+ * tone. */
+placessidebar.peregrine-sidebar image.peregrine-sidebar-status {
+  min-width: 20px;
+  min-height: 20px;
+  -gtk-icon-size: 12px;
+  color: color-mix(in srgb, currentColor 55%, transparent);
+}
+
 placessidebar row.peregrine-sidebar-drop-before {
   box-shadow: inset 0 2px var(--accent-bg-color);
 }
