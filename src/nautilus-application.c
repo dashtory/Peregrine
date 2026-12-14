@@ -30,6 +30,7 @@
 #include <signal.h>
 
 #include "peregrine/peregrine.h"
+#include "peregrine/peregrine-desktop-keys.h"
 #include "nautilus-bookmark-list.h"
 #include "nautilus-clipboard.h"
 #include "nautilus-date-utilities.h"
@@ -1065,6 +1066,8 @@ nautilus_application_startup (GApplication *app)
 
     /* initialize preferences and create the global GSettings objects */
     nautilus_global_preferences_init ();
+    /* peregrine: in a sandbox, the desktop's keys from the Settings portal */
+    peregrine_desktop_keys_init (&gnome_interface_preferences, &gnome_privacy_preferences);
 
     /* initialize data preference watchers */
     nautilus_date_setup_preferences ();

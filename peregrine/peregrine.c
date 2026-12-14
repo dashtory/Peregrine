@@ -11,6 +11,7 @@
 #include "peregrine.h"
 #include "peregrine-computer-directory.h"
 #include "peregrine-preferences.h"
+#include "peregrine-system-settings.h"
 #include "peregrine-terminal.h"
 
 #include <gtk/gtk.h>
@@ -45,6 +46,8 @@ peregrine_init (void)
 
     peregrine_register_resource ();
     load_css ();
+    /* Before the Animations switch, which sets one of the same settings. */
+    peregrine_system_settings_init ();
     peregrine_preferences_apply_animations ();
 
     /* Registers the computer view on the directory provider extension point,
