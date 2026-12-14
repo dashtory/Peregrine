@@ -184,6 +184,18 @@
   margin-left: -4px;
 }
 
+/* Spring-loaded folders: before a folder opens under a drag that rests on
+ * it, its drop highlight blinks. The class takes the highlight off (set in
+ * turns by peregrine/peregrine-spring.c) on a row of the list or the
+ * sidebar and on an item of the grid. */
+.peregrine-spring-blink:drop(active) {
+  box-shadow: none;
+}
+
+placessidebar row.peregrine-spring-blink:drop(active) {
+  color: inherit;
+}
+
 /* While a selection rectangle is dragged, rows and items show the
  * selection it will make when let go (classes set by
  * peregrine/peregrine-rubberband.c): selected ones like the selection above,

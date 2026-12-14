@@ -17,6 +17,7 @@
 #include "nautilus-global-preferences.h"
 #include "peregrine/peregrine-list-stripes.h"
 #include "peregrine/peregrine-rubberband.h"
+#include "peregrine/peregrine-spring.h"
 #include "peregrine/peregrine-tree-drop.h"
 
 #ifdef GDK_WINDOWING_X11
@@ -545,7 +546,7 @@ on_item_drag_hover_motion (GtkDropControllerMotion *controller,
     if (gtk_drag_check_threshold (GTK_WIDGET (cell), start.x, start.y, x, y))
     {
         g_clear_handle_id (&priv->hover_timer_id, g_source_remove);
-        priv->hover_timer_id = g_timeout_add_once (HOVER_TIMEOUT, hover_timer, cell);
+        priv->hover_timer_id = peregrine_spring_add_for_cell (cell, hover_timer); /* peregrine: the folder blinks first, was g_timeout_add_once (HOVER_TIMEOUT, …) */
         priv->hover_start_point.x = x;
         priv->hover_start_point.y = y;
     }
@@ -915,7 +916,7 @@ setup_cell_common (GObject          *listitem,
     gtk_widget_add_controller (GTK_WIDGET (cell), GTK_EVENT_CONTROLLER (drop_target));
 
     controller = gtk_drop_controller_motion_new ();
-    gtk_widget_add_controller (hover_target, controller);
+    peregrine_spring_attach_hover (cell, hover_target, controller); /* peregrine: the whole row counts, was gtk_widget_add_controller (hover_target, controller) */
     g_signal_connect (controller, "enter", G_CALLBACK (on_item_drag_hover_enter), cell);
     g_signal_connect (controller, "leave", G_CALLBACK (on_item_drag_hover_leave), cell);
     g_signal_connect (controller, "motion", G_CALLBACK (on_item_drag_hover_motion), cell);

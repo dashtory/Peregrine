@@ -21,6 +21,7 @@
 
 #include "peregrine/peregrine.h"
 #include "peregrine/peregrine-list-stripes.h"
+#include "peregrine/peregrine-spring.h"
 #include "peregrine/peregrine-tree-motion.h"
 
 #define FILE_COUNT 40
@@ -113,6 +114,22 @@ count_frame (GtkWidget     *widget,
  * ITER_CONTEXT_WHILE (), which gives up after 100 turns of the main loop:
  * in the full display suite other tests' windows wake this one, and the
  * turns run out before the time does. */
+static gboolean
+wait_for_class (GtkWidget  *widget,
+                const char *css_class,
+                guint       ms)
+{
+    gint64 end = g_get_monotonic_time () + ms * 1000;
+
+    while (!gtk_widget_has_css_class (widget, css_class) && g_get_monotonic_time () < end)
+    {
+        g_main_context_iteration (NULL, FALSE);
+        g_usleep (1000);
+    }
+
+    return gtk_widget_has_css_class (widget, css_class);
+}
+
 static void
 wait_for_frames (GtkWidget *widget)
 {
@@ -1178,6 +1195,126 @@ test_tree_arrow_area (void)
     check_tree_arrow_at_zoom (NAUTILUS_LIST_ZOOM_LEVEL_LARGE, NAUTILUS_LIST_ICON_SIZE_LARGE);
 }
 
+/* A folder about to open under a drag blinks: the blink's class takes the
+ * row's drop highlight off, leaving the row as it is with no drag over
+ * it. */
+static void
+test_spring_blink (void)
+{
+    GtkWindow *window = GTK_WINDOW (gtk_window_new ());
+    g_autoptr (NautilusWindowSlot) slot = NULL;
+    g_autoptr (GFile) dir = g_file_new_build_filename (test_get_tmp_dir (), "spring_dir", NULL);
+    GtkWidget *column_view;
+    GtkWidget *row;
+    graphene_rect_t box;
+    int width;
+    g_autofree guint32 *plain = NULL;
+    g_autofree guint32 *lit = NULL;
+    g_autofree guint32 *blinked = NULL;
+
+    g_assert_true (g_file_make_directory (dir, NULL, NULL));
+    column_view = show_list_view (window, &slot, 1);
+    row = get_row_at_position (get_list_view (column_view), 0);
+    g_assert_true (gtk_widget_compute_bounds (row, row, &box));
+
+    gtk_widget_set_state_flags (row, GTK_STATE_FLAG_DROP_ACTIVE, FALSE);
+    wait_for_frames (row);
+    lit = render (row, &width);
+
+    gtk_widget_add_css_class (row, PEREGRINE_SPRING_BLINK_CLASS);
+    wait_for_frames (row);
+    blinked = render (row, &width);
+
+    /* Last: the row's icon may still be loading at first. */
+    gtk_widget_remove_css_class (row, PEREGRINE_SPRING_BLINK_CLASS);
+    gtk_widget_unset_state_flags (row, GTK_STATE_FLAG_DROP_ACTIVE);
+    wait_for_frames (row);
+    plain = render (row, &width);
+
+    g_assert_cmpuint (count_differences (plain, lit, width, &box), >, 0);
+    g_assert_cmpuint (count_differences (plain, blinked, width, &box), ==, 0);
+
+    gtk_window_destroy (window);
+    test_clear_tmp_dir ();
+}
+
+/* The drop-motion controllers on @widget itself. */
+static GPtrArray *
+get_hover_controllers (GtkWidget *widget)
+{
+    g_autoptr (GListModel) controllers = gtk_widget_observe_controllers (widget);
+    GPtrArray *found = g_ptr_array_new_with_free_func (g_object_unref);
+
+    for (guint i = 0; i < g_list_model_get_n_items (controllers); i++)
+    {
+        g_autoptr (GObject) controller = g_list_model_get_item (controllers, i);
+
+        if (GTK_IS_DROP_CONTROLLER_MOTION (controller))
+        {
+            g_ptr_array_add (found, g_steal_pointer (&controller));
+        }
+    }
+
+    return found;
+}
+
+static guint
+count_hover_controllers_below (GtkWidget *widget)
+{
+    guint count = 0;
+
+    for (GtkWidget *child = gtk_widget_get_first_child (widget);
+         child != NULL;
+         child = gtk_widget_get_next_sibling (child))
+    {
+        g_autoptr (GPtrArray) own = get_hover_controllers (child);
+
+        /* GTK's tree arrow has one of its own, to open a folder in place. */
+        count += (GTK_IS_TREE_EXPANDER (child) ? 0 : own->len) + count_hover_controllers_below (child);
+    }
+
+    return count;
+}
+
+/* A drag that rests anywhere on a folder's row opens the folder, not only
+ * one over its icon and name: the row itself watches the drag, and no
+ * smaller widget inside it does. */
+static void
+test_spring_whole_row (void)
+{
+    GtkWindow *window = GTK_WINDOW (gtk_window_new ());
+    g_autoptr (NautilusWindowSlot) slot = NULL;
+    g_autoptr (GFile) dir = g_file_new_build_filename (test_get_tmp_dir (), "spring_row_dir", NULL);
+    GtkWidget *column_view;
+    GtkWidget *row;
+    g_autoptr (GPtrArray) controllers = NULL;
+    graphene_rect_t box;
+
+    g_assert_true (g_file_make_directory (dir, NULL, NULL));
+    column_view = show_list_view (window, &slot, 1);
+    row = get_row_at_position (get_list_view (column_view), 0);
+    g_assert_true (gtk_widget_compute_bounds (row, row, &box));
+
+    controllers = get_hover_controllers (row);
+    g_assert_cmpuint (controllers->len, ==, 1);
+    g_assert_cmpuint (count_hover_controllers_below (row), ==, 0);
+
+    /* The drag comes in at the row's far end, off every cell's text, and
+     * moves a little there. */
+    g_signal_emit_by_name (controllers->pdata[0], "enter", box.size.width - 4.0, 2.0);
+    g_signal_emit_by_name (controllers->pdata[0], "motion", box.size.width - 40.0, 2.0);
+
+    g_assert_true (wait_for_class (row, PEREGRINE_SPRING_BLINK_CLASS,
+                                   2 * (PEREGRINE_SPRING_DELAY_MS + PEREGRINE_SPRING_BLINK_MS)));
+
+    /* Leaving calls the folder off. */
+    g_signal_emit_by_name (controllers->pdata[0], "leave");
+    g_assert_false (gtk_widget_has_css_class (row, PEREGRINE_SPRING_BLINK_CLASS));
+
+    gtk_window_destroy (window);
+    test_clear_tmp_dir ();
+}
+
 /* Narrow margins: rows start 10px from the sides of the view and 5px under
  * the column headers. */
 static void
@@ -1444,6 +1581,10 @@ main (int   argc,
                      test_tree_arrow_light);
     g_test_add_func ("/peregrine/list-view/tree-arrow-area",
                      test_tree_arrow_area);
+    g_test_add_func ("/peregrine/list-view/spring-blink",
+                     test_spring_blink);
+    g_test_add_func ("/peregrine/list-view/spring-whole-row",
+                     test_spring_whole_row);
     g_test_add_func ("/peregrine/list-view/margins",
                      test_list_margins);
     g_test_add_func ("/peregrine/grid-view/hover-and-margins",

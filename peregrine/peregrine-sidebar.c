@@ -32,6 +32,7 @@
 #include "peregrine-preferences.h"
 #include "peregrine-sidebar-resize.h"
 #include "peregrine-smooth-scroll.h"
+#include "peregrine-spring.h"
 
 #ifdef GDK_WINDOWING_X11
 #include <gdk/x11/gdkx.h>
@@ -2390,25 +2391,38 @@ on_settle_timeout (gpointer user_data)
 
 /* Opens the hovered row's location after a while, if the user wants that
  * (`open-folder-on-dnd-hover`), as upstream's sidebar does. */
-static void
-on_hover_timeout (gpointer user_data)
+static PeregrineSidebarItem *
+get_hover_item (PeregrineSidebar *self)
 {
-    PeregrineSidebar *self = user_data;
     const char * const excluded[] = { "recent", "starred", "trash", NULL };
     g_autoptr (PeregrineSidebarItem) item = NULL;
-
-    self->hover_timer_id = 0;
 
     if (self->hover_id == NULL ||
         g_strv_contains (excluded, self->hover_id) ||
         !g_settings_get_boolean (nautilus_preferences, NAUTILUS_PREFERENCES_OPEN_FOLDER_ON_DND_HOVER))
     {
-        return;
+        return NULL;
     }
 
     item = peregrine_sidebar_model_find (self->model, self->hover_id);
     if (item != NULL && peregrine_sidebar_item_get_location (item) != NULL &&
         peregrine_sidebar_item_get_kind (item) != PEREGRINE_SIDEBAR_ITEM_HEADER)
+    {
+        return g_steal_pointer (&item);
+    }
+
+    return NULL;
+}
+
+static void
+on_hover_timeout (gpointer user_data)
+{
+    PeregrineSidebar *self = user_data;
+    g_autoptr (PeregrineSidebarItem) item = get_hover_item (self);
+
+    self->hover_timer_id = 0;
+
+    if (item != NULL)
     {
         open_location (self, peregrine_sidebar_item_get_location (item), NAUTILUS_OPEN_FLAG_NORMAL);
     }
@@ -2432,6 +2446,7 @@ update_hover (PeregrineSidebar *self,
     gboolean in_gap;
     GtkListBoxRow *row = find_row_at_y (self, y, &fraction, &in_gap);
     PeregrineSidebarItem *item = get_row_item (row);
+    g_autoptr (PeregrineSidebarItem) opens = NULL;
     const char *id = (item != NULL) ? peregrine_sidebar_item_get_id (item) : NULL;
 
     if (id == NULL)
@@ -2446,7 +2461,11 @@ update_hover (PeregrineSidebar *self,
         stop_hover (self);
         self->hover_id = g_strdup (id);
         self->hover_start = GRAPHENE_POINT_INIT (x, y);
-        self->hover_timer_id = g_timeout_add_once (HOVER_TIMEOUT, on_hover_timeout, self);
+        /* A row that will open blinks first, as a folder in the list
+         * does. */
+        opens = get_hover_item (self);
+        self->hover_timer_id = peregrine_spring_add ((opens != NULL) ? GTK_WIDGET (row) : NULL,
+                                                     on_hover_timeout, self);
     }
 }
 
