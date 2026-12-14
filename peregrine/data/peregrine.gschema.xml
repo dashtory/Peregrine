@@ -8,6 +8,11 @@
       <summary>Ask before emptying the Trash</summary>
       <description>If set to false, the Trash is emptied without asking for confirmation.</description>
     </key>
+    <key type="b" name="warn-extension-change">
+      <default>true</default>
+      <summary>Ask before changing a file extension</summary>
+      <description>If set to true, renaming a file in place so that its extension changes, is added or is removed asks first: the file may then open in a different application.</description>
+    </key>
     <key type="b" name="operation-toasts">
       <default>false</default>
       <summary>Show a notification when a file operation ends</summary>

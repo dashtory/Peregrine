@@ -68,6 +68,7 @@
 #include "nautilus-view-model.h"
 #include "nautilus-window-slot.h"
 #include "peregrine/peregrine-add-to-sidebar.h"
+#include "peregrine/peregrine-inline-rename.h"
 #include "peregrine/peregrine-terminal.h"
 
 /* Minimum starting update interval */
@@ -5818,6 +5819,10 @@ real_action_rename (NautilusFilesView *view)
         {
             file = NAUTILUS_FILE (selection->data);
 
+            if (peregrine_inline_rename_start (view->list_base, file, rename_file_popover_callback, view)) /* peregrine: rename in place */
+            {
+                return;
+            }
             nautilus_files_view_rename_file_popover_new (view, file);
         }
     }

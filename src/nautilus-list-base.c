@@ -15,6 +15,7 @@
 #include "nautilus-enum-types.h"
 #include "nautilus-file.h"
 #include "nautilus-global-preferences.h"
+#include "peregrine/peregrine-inline-rename.h"
 #include "peregrine/peregrine-list-stripes.h"
 #include "peregrine/peregrine-rubberband.h"
 #include "peregrine/peregrine-spring.h"
@@ -885,6 +886,7 @@ setup_cell_common (GObject          *listitem,
     gtk_expression_bind (expression, cell, "item", listitem);
     g_object_bind_property (listitem, "position", cell, "position", G_BINDING_SYNC_CREATE);
     peregrine_list_stripes_track_cell (cell); /* peregrine: alternating row stripes */
+    peregrine_inline_rename_track_cell (cell); /* peregrine: rename on a slow second click */
 
     controller = GTK_EVENT_CONTROLLER (gtk_gesture_click_new ());
     gtk_widget_add_controller (GTK_WIDGET (cell), controller);

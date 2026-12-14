@@ -569,3 +569,16 @@ window.peregrine-previewer.peregrine-previewer-appear {
   padding: 12px;
   border-radius: 8px;
 }
+
+/* Renaming in place (peregrine/peregrine-inline-rename.c): a plain field
+ * over the name, in the view's own colours whatever the row's selection,
+ * with a thin ring of the accent colour. 1px of border and 2px of padding
+ * leave the text where the name's text was (FIELD_INSET). */
+text.peregrine-inline-rename {
+  background-color: @view_bg_color;
+  color: @view_fg_color;
+  border: 1px solid alpha(@accent_bg_color, 0.8);
+  border-radius: 3px;
+  padding: 1px 2px;
+  box-shadow: 0 0 0 2px alpha(@accent_bg_color, 0.35);
+}

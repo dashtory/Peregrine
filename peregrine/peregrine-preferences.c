@@ -123,6 +123,7 @@ peregrine_preferences_dialog_setup (AdwPreferencesDialog *dialog)
     AdwPreferencesPage *page = adw_preferences_dialog_get_visible_page (dialog);
     AdwPreferencesGroup *group;
     GObject *confirm_empty_trash_row;
+    GObject *warn_extension_change_row;
     GObject *animations_row;
     GObject *smooth_scrolling_row;
     GApplication *application;
@@ -140,12 +141,17 @@ peregrine_preferences_dialog_setup (AdwPreferencesDialog *dialog)
 
     group = ADW_PREFERENCES_GROUP (gtk_builder_get_object (builder, "peregrine_preferences_group"));
     confirm_empty_trash_row = gtk_builder_get_object (builder, "confirm_empty_trash_row");
+    warn_extension_change_row = gtk_builder_get_object (builder, "warn_extension_change_row");
     animations_row = gtk_builder_get_object (builder, "animations_row");
     smooth_scrolling_row = gtk_builder_get_object (builder, "smooth_scrolling_row");
 
     g_settings_bind (peregrine_preferences_get (),
                      PEREGRINE_PREFERENCES_CONFIRM_EMPTY_TRASH,
                      confirm_empty_trash_row, "active",
+                     G_SETTINGS_BIND_DEFAULT);
+    g_settings_bind (peregrine_preferences_get (),
+                     PEREGRINE_PREFERENCES_WARN_EXTENSION_CHANGE,
+                     warn_extension_change_row, "active",
                      G_SETTINGS_BIND_DEFAULT);
     g_settings_bind (peregrine_preferences_get (),
                      PEREGRINE_PREFERENCES_ANIMATIONS,

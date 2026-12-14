@@ -13,6 +13,7 @@ peregrine_tests = {
   'test-peregrine-grid-hit': 'display',
   'test-peregrine-grid-layout': 'display',
   'test-peregrine-icon-shadow': 'display',
+  'test-peregrine-inline-rename': 'display',
   'test-peregrine-keep-view': 'display',
   'test-peregrine-list-fit': 'display',
   'test-peregrine-list-stripes': 'display',

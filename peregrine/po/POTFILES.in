@@ -7,5 +7,6 @@ peregrine/peregrine-sidebar-settings.c
 peregrine/peregrine-terminal.c
 peregrine/peregrine-preview-content.c
 peregrine/peregrine-previewer.c
+peregrine/peregrine-inline-rename.c
 peregrine/peregrine-volume-file.c
 peregrine/peregrine.c

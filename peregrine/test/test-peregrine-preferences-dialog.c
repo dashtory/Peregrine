@@ -109,6 +109,33 @@ test_animations_row (void)
     g_object_unref (dialog);
 }
 
+/* The extension warning's row is the "warn-extension-change" key, on by
+ * default. */
+static void
+test_warn_extension_change_row (void)
+{
+    AdwPreferencesDialog *dialog = ADW_PREFERENCES_DIALOG (adw_preferences_dialog_new ());
+    AdwPreferencesPage *page = ADW_PREFERENCES_PAGE (adw_preferences_page_new ());
+    GSettings *settings = peregrine_preferences_get ();
+    AdwSwitchRow *row;
+
+    g_object_ref_sink (dialog);
+    adw_preferences_dialog_add (dialog, page);
+    peregrine_preferences_dialog_setup (dialog);
+
+    row = find_switch_row (GTK_WIDGET (page), "Ask Before Changing a File _Extension");
+    g_assert_nonnull (row);
+    g_assert_true (adw_switch_row_get_active (row));
+
+    adw_switch_row_set_active (row, FALSE);
+    g_assert_false (g_settings_get_boolean (settings, PEREGRINE_PREFERENCES_WARN_EXTENSION_CHANGE));
+
+    g_settings_set_boolean (settings, PEREGRINE_PREFERENCES_WARN_EXTENSION_CHANGE, TRUE);
+    g_assert_true (adw_switch_row_get_active (row));
+
+    g_object_unref (dialog);
+}
+
 /* The Smooth Scrolling row is the "smooth-scrolling" key. */
 static void
 test_smooth_scrolling_row (void)
@@ -345,6 +372,7 @@ main (int   argc,
     nautilus_global_preferences_init ();
 
     g_test_add_func ("/peregrine/preferences-dialog/confirm-empty-trash-row", test_confirm_empty_trash_row);
+    g_test_add_func ("/peregrine/preferences-dialog/warn-extension-change-row", test_warn_extension_change_row);
     g_test_add_func ("/peregrine/preferences-dialog/animations-row", test_animations_row);
     g_test_add_func ("/peregrine/preferences-dialog/smooth-scrolling-row", test_smooth_scrolling_row);
     g_test_add_func ("/peregrine/preferences-dialog/sidebar-page", test_sidebar_page);
