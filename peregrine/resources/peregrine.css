@@ -532,3 +532,40 @@ placessidebar.peregrine-sidebar .navigation-sidebar > row.peregrine-sidebar-shif
 placessidebar.peregrine-sidebar .navigation-sidebar > row.peregrine-sidebar-dragged {
   opacity: 0;
 }
+
+/* The preview window (peregrine/peregrine-previewer.c). It fades in when
+ * it opens; GTK drops the animation when animations are off. */
+window.peregrine-previewer.peregrine-previewer-appear {
+  animation: peregrine-previewer-appear 150ms ease-out;
+}
+
+@keyframes peregrine-previewer-appear {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* PDF pages one under another on a grey desk, each a white sheet; the
+ * space around them is the pages' margins, set in code. */
+.peregrine-preview-pdf {
+  background-color: color-mix(in srgb, var(--view-bg-color) 92%, black);
+  padding: 12px 0;
+}
+
+.peregrine-preview-pdf > row {
+  padding: 0;
+  background: none;
+}
+
+.peregrine-preview-pdf-page {
+  background-color: white;
+  box-shadow: 0 1px 4px alpha(black, 0.3);
+}
+
+.peregrine-previewer-sheet {
+  padding: 12px;
+}
+
+.peregrine-previewer-sheet > child {
+  padding: 12px;
+  border-radius: 8px;
+}

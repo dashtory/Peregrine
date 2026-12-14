@@ -28,6 +28,10 @@ peregrine_sources = files(
   'peregrine-list-stripes.h',
   'peregrine-preferences.c',
   'peregrine-preferences.h',
+  'peregrine-preview-content.c',
+  'peregrine-preview-content.h',
+  'peregrine-previewer.c',
+  'peregrine-previewer.h',
   'peregrine-rubberband.c',
   'peregrine-rubberband.h',
   'peregrine-smooth-scroll.c',
@@ -53,5 +57,15 @@ peregrine_sources = files(
   'peregrine.c',
   'peregrine.h',
 ) + peregrine_resources
+
+# The preview window draws PDF pages with poppler when it is there; without
+# it, a PDF shows its thumbnail.
+peregrine_poppler = dependency('poppler-glib', required: false)
+peregrine_deps = [
+  declare_dependency(
+    dependencies: peregrine_poppler,
+    compile_args: peregrine_poppler.found() ? ['-DPEREGRINE_HAVE_POPPLER'] : [],
+  ),
+]
 
 subdir('po')

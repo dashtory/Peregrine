@@ -199,7 +199,7 @@ libnautilus_sources = [
   'nautilus-portal-request.h',
   'nautilus-preferences-dialog.c',
   'nautilus-preferences-dialog.h',
-  'nautilus-previewer.c',
+  # peregrine: implemented by peregrine/peregrine-previewer.c
   'nautilus-previewer.h',
   'nautilus-program-choosing.c',
   'nautilus-program-choosing.h',
@@ -317,6 +317,8 @@ nautilus_deps = [
   selinux,
   tinysparql,
 ]
+# peregrine: its dependencies (peregrine/meson.build)
+nautilus_deps += peregrine_deps
 
 libnautilus = static_library(
   'nautilus',
