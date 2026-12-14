@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Peregrine contributors
+Source: peregrine
+Section: gnome
+Maintainer: Dashtory <peregrinefm@atomicmail.io>
+Build-Depends: debhelper-compat (= 14),
+               meson (>= 1.4),
+               pkgconf,
+               blueprint-compiler,
+               desktop-file-utils,
+               appstream,
+               gettext,
+               python3,
+               libglib2.0-dev (>= 2.89),
+               libglib2.0-dev-bin,
+               libgtk-4-dev (>= 4.24),
+               libadwaita-1-dev (>= 1.10),
+               libglycin-2-dev,
+               libglycin-gtk4-2-dev,
+               libgnome-autoar-0-dev (>= 0.4.4),
+               libgnome-desktop-4-dev (>= 43),
+               libportal-dev (>= 0.7),
+               libportal-gtk4-dev (>= 0.5),
+               libtinysparql-dev (>= 3.8),
+               libicu-dev,
+               libcloudproviders-dev,
+               libgexiv2-dev (>= 0.16),
+               libgdk-pixbuf-2.0-dev,
+               libgstreamer1.0-dev,
+               libgstreamer-plugins-base1.0-dev,
+               libpoppler-glib-dev,
+               libselinux-dev [linux-any],
+               libwayland-dev,
+               libwayland-bin,
+               systemd-dev [linux-any],
+Standards-Version: 4.7.2
+Homepage: https://github.com/dashtory/Peregrine
+Vcs-Browser: https://github.com/dashtory/Peregrine
+Vcs-Git: https://github.com/dashtory/Peregrine.git
+
+Package: peregrine
+Architecture: any
+Depends: ${misc:Depends},
+         ${shlibs:Depends},
+         adwaita-icon-theme,
+         desktop-file-utils,
+         gsettings-desktop-schemas,
+         gvfs,
+         gvfs-backends,
+         hicolor-icon-theme,
+         libglib2.0-data,
+         shared-mime-info,
+Recommends: glycin-loaders,
+            glycin-thumbnailers,
+            gstreamer1.0-plugins-good,
+            gvfs-fuse,
+            librsvg2-common,
+            localsearch,
+            xdg-desktop-portal-gnome | xdg-desktop-portal-backend,
+            xdg-terminal-exec,
+            xdg-user-dirs,
+Description: file manager for the Linux desktop
+ Peregrine is an enhanced file manager that gathers the best practices of
+ file management and puts ease of use first. It is based on GNOME Files
+ (Nautilus) and installs beside it.
+ .
+ It adds a sidebar in sections that can be collapsed, reordered and
+ trimmed; a compact list in which folders open in place; rename in place
+ and batch rename with a preview of every new name; undo of many steps; a
+ preview window opened with Space; compressing and extracting in one step;
+ and smooth scrolling. Extensions installed for Nautilus load in Peregrine
+ too.
