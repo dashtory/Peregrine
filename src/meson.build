@@ -117,7 +117,7 @@ libnautilus_sources = [
   'nautilus-file-operations.c',
   'nautilus-file-operations.h',
   'nautilus-file-private.h',
-  'nautilus-file-undo-manager.c',
+  # peregrine: implemented by peregrine/peregrine-undo-manager.c
   'nautilus-file-undo-manager.h',
   'nautilus-file-undo-operations.c',
   'nautilus-file-undo-operations.h',

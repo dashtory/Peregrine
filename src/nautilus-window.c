@@ -47,6 +47,7 @@
 #include "peregrine/peregrine.h"
 #include "peregrine/peregrine-file-operations.h"
 #include "peregrine/peregrine-sidebar.h"
+#include "peregrine/peregrine-undo-manager.h"
 
 static void nautilus_window_initialize_actions (NautilusWindow *window);
 static void nautilus_window_sync_location_widgets (NautilusWindow *window);
@@ -813,6 +814,10 @@ update_undo_redo_menu_items (NautilusWindow               *window,
     gboolean is_undo;
     g_autoptr (GMenu) updated_section = g_menu_new ();
     GAction *action;
+
+    /* peregrine: Undo and Redo are both available at once */
+    peregrine_undo_manager_update_menu (G_ACTION_MAP (window), G_MENU (window->undo_redo_section));
+    return;
 
     /* Look at the last action from the undo manager, and get the text that
      * describes it, e.g. "Undo Create Folder"/"Redo Create Folder"
