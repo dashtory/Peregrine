@@ -42,6 +42,8 @@ peregrine_sources = files(
   'peregrine-sidebar.h',
   'peregrine-spring.c',
   'peregrine-spring.h',
+  'peregrine-terminal.c',
+  'peregrine-terminal.h',
   'peregrine-tree-motion.c',
   'peregrine-tree-motion.h',
   'peregrine-tree-drop.c',

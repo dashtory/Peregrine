@@ -11,6 +11,7 @@
 #include "peregrine.h"
 #include "peregrine-computer-directory.h"
 #include "peregrine-preferences.h"
+#include "peregrine-terminal.h"
 
 #include <gtk/gtk.h>
 
@@ -49,6 +50,8 @@ peregrine_init (void)
     /* Registers the computer view on the directory provider extension point,
      * before any window looks a location up. */
     g_type_ensure (PEREGRINE_TYPE_COMPUTER_DIRECTORY);
+
+    peregrine_terminal_init ();
 }
 
 /**

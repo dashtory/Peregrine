@@ -24,6 +24,8 @@ peregrine_tests = {
   'test-peregrine-sidebar-other-drives': 'display',
   'test-peregrine-smooth-scroll': 'display',
   'test-peregrine-spring': 'display',
+  'test-peregrine-terminal': 'displayless',
+  'test-peregrine-terminal-view': 'display',
   'test-peregrine-sidebar-model': 'displayless',
   'test-peregrine-tree-drop': 'display',
   'test-peregrine-tree-keys': 'display',

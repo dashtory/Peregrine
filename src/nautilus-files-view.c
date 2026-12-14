@@ -68,6 +68,7 @@
 #include "nautilus-view-model.h"
 #include "nautilus-window-slot.h"
 #include "peregrine/peregrine-add-to-sidebar.h"
+#include "peregrine/peregrine-terminal.h"
 
 /* Minimum starting update interval */
 #define UPDATE_INTERVAL_MIN 100
@@ -2338,6 +2339,9 @@ real_open_console (NautilusFile      *file,
     GtkRoot *window = gtk_widget_get_root (GTK_WIDGET (view));
     GVariant *parameters;
     g_autofree gchar *uri = NULL;
+
+    peregrine_terminal_open (file, GTK_WINDOW (window)); /* peregrine: any terminal */
+    return; /* peregrine: any terminal */
 
     uri = nautilus_file_get_uri (file);
     parameters = g_variant_new_parsed ("([%s], @a{sv} {})", uri);
@@ -7391,12 +7395,10 @@ nautilus_files_view_update_actions_state (NautilusFilesView *self)
     files_action_set_enabled (self, "console",
                               mode == NAUTILUS_MODE_BROWSE &&
                               list_len_is_one (selection) && nautilus_file_is_directory (selection->data) &&
-                              nautilus_dbus_launcher_is_available (nautilus_dbus_launcher_get (),
-                                                                   NAUTILUS_DBUS_LAUNCHER_CONSOLE));
+                              peregrine_terminal_can_open (selection->data)); /* peregrine: any terminal */
     files_action_set_enabled (self, "current-directory-console",
                               mode == NAUTILUS_MODE_BROWSE &&
-                              nautilus_dbus_launcher_is_available (nautilus_dbus_launcher_get (),
-                                                                   NAUTILUS_DBUS_LAUNCHER_CONSOLE));
+                              peregrine_terminal_can_open (self->directory_as_file)); /* peregrine: any terminal */
     files_action_set_enabled (self, "properties",
                               mode == NAUTILUS_MODE_BROWSE &&
                               (is_network_view ?
