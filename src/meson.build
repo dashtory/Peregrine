@@ -349,7 +349,7 @@ nautilus = executable(
 )
 
 executable(
-  'nautilus-autorun-software',
+  bin_name + '-autorun-software',  # peregrine: a name of its own beside Nautilus's
   'nautilus-autorun-software.c',
   include_directories: nautilus_include_dirs,
   dependencies: [

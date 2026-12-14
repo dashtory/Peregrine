@@ -32,9 +32,17 @@ desktop = i18n.merge_file(
   type: 'desktop',
 )
 
+# peregrine: the helper and its entry under Peregrine's name
+autorun_conf = configuration_data()
+autorun_conf.set('autorun_bin', bin_name + '-autorun-software')
+
 desktop_autorun_software = i18n.merge_file(
-  input: 'nautilus-autorun-software.desktop.in',
-  output: 'nautilus-autorun-software.desktop',
+  input: configure_file(
+    input: 'nautilus-autorun-software.desktop.in',
+    output: 'nautilus-autorun-software.desktop.in',
+    configuration: autorun_conf,
+  ),
+  output: bin_name + '-autorun-software.desktop',
   install: true,
   install_dir: desktopdir,
   po_dir: po_dir,
