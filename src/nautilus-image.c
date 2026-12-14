@@ -15,6 +15,7 @@
 #include "nautilus-mime-actions.h"
 #include "nautilus-thumbnails.h"
 #include "nautilus-ui-utilities.h"
+#include "peregrine/peregrine-icon-badges.h"
 
 #include <gtk/gtk.h>
 
@@ -767,6 +768,7 @@ real_snapshot (GtkWidget   *widget,
         gdk_paintable_snapshot (paintable, GDK_SNAPSHOT (snapshot), width, height);
     }
 
+    peregrine_icon_badges_snapshot (widget, snapshot); /* peregrine: badges on the icon */
     GTK_WIDGET_CLASS (nautilus_image_parent_class)->snapshot (widget, snapshot);
 }
 

@@ -14,6 +14,7 @@
 #include "nautilus-image.h"
 #include "nautilus-ui-utilities.h"
 #include "nautilus-view-item.h"
+#include "peregrine/peregrine-icon-badges.h"
 #include "peregrine/peregrine-volume-file.h"
 
 #define SPINNER_DELAY_MS 200
@@ -161,7 +162,7 @@ update_icon (NautilusNameCell *self)
     g_autoptr (GdkPaintable) icon_paintable = NULL;
     NautilusFile *file = nautilus_view_item_get_file (item);
     gint scale_factor = gtk_widget_get_scale_factor (GTK_WIDGET (self));
-    NautilusFileIconFlags flags = NAUTILUS_FILE_ICON_FLAGS_NONE;
+    NautilusFileIconFlags flags = PEREGRINE_VIEW_ICON_FLAGS; /* peregrine: a volume shows as its drive */
     gboolean show_thumbnail;
 
     g_object_get (self, "icon-size", &icon_size, NULL);
@@ -216,6 +217,11 @@ update_emblems (NautilusNameCell *self)
     while ((child = gtk_widget_get_first_child (self->emblems_box)) != NULL)
     {
         gtk_box_remove (GTK_BOX (self->emblems_box), child);
+    }
+
+    if (peregrine_icon_badges_update (self->icon, file)) /* peregrine: badges on the icon */
+    {
+        return;
     }
 
     theme = gtk_icon_theme_get_for_display (gdk_display_get_default ());

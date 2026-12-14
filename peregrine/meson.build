@@ -40,6 +40,8 @@ peregrine_sources = files(
   'peregrine-grid-hit.h',
   'peregrine-grid-layout.c',
   'peregrine-grid-layout.h',
+  'peregrine-icon-badges.c',
+  'peregrine-icon-badges.h',
   'peregrine-inline-rename.c',
   'peregrine-inline-rename.h',
   'peregrine-list-stripes.c',

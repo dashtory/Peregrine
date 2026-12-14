@@ -23,6 +23,7 @@ peregrine_tests = {
   'test-peregrine-exif': 'displayless',
   'test-peregrine-grid-hit': 'display',
   'test-peregrine-grid-layout': 'display',
+  'test-peregrine-icon-badges': 'display',
   'test-peregrine-icon-shadow': 'display',
   'test-peregrine-inline-rename': 'display',
   'test-peregrine-keep-view': 'display',

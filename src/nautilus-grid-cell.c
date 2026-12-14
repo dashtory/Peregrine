@@ -16,6 +16,7 @@
 #include "nautilus-ui-utilities.h"
 #include "nautilus-view-item.h"
 #include "nautilus-view-cell.h"
+#include "peregrine/peregrine-icon-badges.h"
 #include "peregrine/peregrine-volume-file.h"
 
 struct _NautilusGridCell
@@ -59,7 +60,7 @@ update_icon (NautilusGridCell *self)
     NautilusFile *file = nautilus_view_item_get_file (item);
     guint icon_size;
     gint scale_factor = gtk_widget_get_scale_factor (GTK_WIDGET (self));
-    NautilusFileIconFlags flags = NAUTILUS_FILE_ICON_FLAGS_NONE;
+    NautilusFileIconFlags flags = PEREGRINE_VIEW_ICON_FLAGS; /* peregrine: a volume shows as its drive */
     gboolean show_thumbnail = nautilus_file_should_show_thumbnail (file);
 
     g_object_get (self, "icon-size", &icon_size, NULL);
@@ -196,6 +197,11 @@ update_emblems (NautilusGridCell *self)
     {
         gtk_box_append (GTK_BOX (self->emblems_box),
                         gtk_image_new_from_icon_name ("starred-symbolic"));
+    }
+
+    if (peregrine_icon_badges_update (self->icon, file)) /* peregrine: badges on the icon */
+    {
+        return;
     }
 
     theme = gtk_icon_theme_get_for_display (gdk_display_get_default ());
