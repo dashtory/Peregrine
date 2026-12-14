@@ -13,5 +13,25 @@
       <summary>Show a notification when a file operation ends</summary>
       <description>If set to true, a notification appears at the bottom of the window after files are moved, copied, trashed or deleted, some with an Undo button. By default they are left out; Undo stays in the menu and on its key.</description>
     </key>
+    <key type="b" name="own-sidebar">
+      <default>true</default>
+      <summary>Use Peregrine's sidebar</summary>
+      <description>Replaces the sidebar of windows with one in three sections (default places, Favorites, Locations) whose items can be hidden and whose sections can be collapsed. If set to false, windows keep the original sidebar.</description>
+    </key>
+    <key type="as" name="sidebar-hidden-items">
+      <default>[]</default>
+      <summary>Items hidden from the sidebar</summary>
+      <description>Ids of items unpinned from the sidebar, such as "trash", "bookmark:file:///home/user/Music" or "volume:UUID". Only built-in items are kept here: unpinning an ordinary bookmark removes the bookmark.</description>
+    </key>
+    <key type="as" name="sidebar-collapsed-sections">
+      <default>[]</default>
+      <summary>Collapsed sidebar sections</summary>
+      <description>Sections of the sidebar shown collapsed: "favorites", "locations".</description>
+    </key>
+    <key type="as" name="sidebar-hidden-drive-kinds">
+      <default>[]</default>
+      <summary>Kinds of drives left out of the sidebar</summary>
+      <description>Drives of these kinds are not listed in the sidebar: "internal", "external", "removable", "server".</description>
+    </key>
   </schema>
 </schemalist>

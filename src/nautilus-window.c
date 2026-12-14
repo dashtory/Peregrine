@@ -46,6 +46,7 @@
 #include "nautilus-window-slot.h"
 #include "peregrine/peregrine.h"
 #include "peregrine/peregrine-file-operations.h"
+#include "peregrine/peregrine-sidebar.h"
 
 static void nautilus_window_initialize_actions (NautilusWindow *window);
 static void nautilus_window_sync_location_widgets (NautilusWindow *window);
@@ -1222,6 +1223,7 @@ nautilus_window_constructed (GObject *self)
     notify_decoration_layout_cb (window);
 
     nautilus_window_set_up_sidebar (window);
+    peregrine_sidebar_install (GTK_WIDGET (window), GTK_WIDGET (window->places_sidebar)); /* peregrine: own sidebar */
 
 
     g_signal_connect_object (nautilus_file_undo_manager_get (), "undo-changed",

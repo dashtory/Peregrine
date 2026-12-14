@@ -1,2 +1,81 @@
 /* Peregrine's styles, loaded above src/resources/style.css.
  * Restyle here instead of editing upstream's stylesheet. */
+/* Sidebar (peregrine/peregrine-sidebar.c). libadwaita's placessidebar rules
+ * take the padding off rows, which upstream's sidebar puts back inside its
+ * own row widget; Peregrine's rows get it back here, headers in line with
+ * the icons below them. */
+placessidebar.peregrine-sidebar .navigation-sidebar > row {
+  padding: 0 10px;
+  margin: 0 8px;
+  min-height: 0;
+}
+
+/* The height is inside the revealer, so a row shrinks to nothing as its
+ * section slides closed. libadwaita pads upstream's revealer. */
+placessidebar.peregrine-sidebar .navigation-sidebar > row > revealer {
+  padding: 0;
+}
+
+/* The spacing: rows 28px apart; a section's title block 32px high, 14 of
+ * them above the title, so the middles of a section's last row and the
+ * next one's first are 60px apart, and the title's middle is 23px above
+ * the first row's. */
+placessidebar.peregrine-sidebar .navigation-sidebar > row > revealer > box {
+  min-height: 28px;
+}
+
+placessidebar.peregrine-sidebar .navigation-sidebar > row.peregrine-sidebar-header {
+  min-height: 18px;
+  margin-top: 14px;
+}
+
+/* The gap is between sections: the first title has none above it, and
+ * stands level with the list's column titles. */
+placessidebar.peregrine-sidebar .navigation-sidebar > row.peregrine-sidebar-header:first-child {
+  margin-top: 0;
+}
+
+placessidebar.peregrine-sidebar .navigation-sidebar > row.peregrine-sidebar-header > revealer > box,
+placessidebar.peregrine-sidebar .navigation-sidebar > row.peregrine-sidebar-header > box {
+  min-height: 18px;
+}
+
+/* Section titles in small bold grey, about 0.4 of the names' tone: the
+ * label's dim-label opacity (0.55) times this. */
+placessidebar.peregrine-sidebar row.peregrine-sidebar-header label.caption-heading {
+  color: color-mix(in srgb, currentColor 70%, transparent);
+}
+
+/* The section's chevron: shown while the pointer is on the header, turned
+ * right while the section is collapsed. As high as the title's block
+ * (18px). */
+placessidebar.peregrine-sidebar row.peregrine-sidebar-header button.peregrine-sidebar-disclosure {
+  min-width: 20px;
+  min-height: 18px;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  color: color-mix(in srgb, currentColor 55%, transparent);
+  opacity: 0;
+}
+
+placessidebar.peregrine-sidebar row.peregrine-sidebar-header:hover button.peregrine-sidebar-disclosure,
+placessidebar.peregrine-sidebar row.peregrine-sidebar-header button.peregrine-sidebar-disclosure:focus-visible {
+  opacity: 1;
+}
+
+placessidebar.peregrine-sidebar row.peregrine-sidebar-header button.peregrine-sidebar-disclosure:hover {
+  color: currentColor;
+}
+
+placessidebar.peregrine-sidebar row.peregrine-sidebar-header button.peregrine-sidebar-disclosure image {
+  transition: -gtk-icon-transform 200ms ease-out;
+}
+
+placessidebar.peregrine-sidebar row.peregrine-sidebar-header.peregrine-sidebar-collapsed button.peregrine-sidebar-disclosure image {
+  -gtk-icon-transform: rotate(-90deg);
+}
+
+placessidebar.peregrine-sidebar row.peregrine-sidebar-header.peregrine-sidebar-collapsed button.peregrine-sidebar-disclosure image:dir(rtl) {
+  -gtk-icon-transform: rotate(90deg);
+}

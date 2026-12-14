@@ -12,6 +12,8 @@
 #include "nautilus-enums.h"
 #include "nautilus-global-preferences.h"
 
+#include "peregrine/peregrine-preferences.h"
+
 static GSettings *preferences;
 static GSettings *list_view_preferences;
 static GSettings *icon_view_preferences;
@@ -83,6 +85,13 @@ test_list_view_zoom (void)
                      ==, NAUTILUS_LIST_ZOOM_LEVEL_SMALL);
 }
 
+static void
+test_own_sidebar (void)
+{
+    g_assert_true (g_settings_get_boolean (peregrine_preferences_get (),
+                                           PEREGRINE_PREFERENCES_OWN_SIDEBAR));
+}
+
 int
 main (int   argc,
       char *argv[])
@@ -99,6 +108,7 @@ main (int   argc,
     g_test_add_func ("/peregrine/defaults/list-view-columns", test_list_view_columns);
     g_test_add_func ("/peregrine/defaults/icon-view-zoom", test_icon_view_zoom);
     g_test_add_func ("/peregrine/defaults/list-view-zoom", test_list_view_zoom);
+    g_test_add_func ("/peregrine/defaults/own-sidebar", test_own_sidebar);
 
     result = g_test_run ();
 

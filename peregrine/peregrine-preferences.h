@@ -12,7 +12,11 @@
 G_BEGIN_DECLS
 
 #define PEREGRINE_PREFERENCES_CONFIRM_EMPTY_TRASH "confirm-empty-trash"
+#define PEREGRINE_PREFERENCES_OWN_SIDEBAR "own-sidebar"
 #define PEREGRINE_PREFERENCES_OPERATION_TOASTS "operation-toasts"
+#define PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_ITEMS "sidebar-hidden-items"
+#define PEREGRINE_PREFERENCES_SIDEBAR_COLLAPSED_SECTIONS "sidebar-collapsed-sections"
+#define PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_DRIVE_KINDS "sidebar-hidden-drive-kinds"
 
 GSettings *peregrine_preferences_get (void);
 

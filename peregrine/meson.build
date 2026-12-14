@@ -17,6 +17,10 @@ peregrine_sources = files(
   'peregrine-file-operations.h',
   'peregrine-preferences.c',
   'peregrine-preferences.h',
+  'peregrine-sidebar-model.c',
+  'peregrine-sidebar-model.h',
+  'peregrine-sidebar.c',
+  'peregrine-sidebar.h',
   'peregrine.c',
   'peregrine.h',
 ) + peregrine_resources

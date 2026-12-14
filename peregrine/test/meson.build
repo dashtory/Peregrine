@@ -9,6 +9,8 @@ peregrine_tests = {
   'test-peregrine-empty-trash': 'displayless',
   'test-peregrine-preferences-dialog': 'display',
   'test-peregrine-settings': 'displayless',
+  'test-peregrine-sidebar': 'display',
+  'test-peregrine-sidebar-model': 'displayless',
   'test-peregrine-tree-move': 'display',
   'test-peregrine-zoom-standard': 'display',
 }

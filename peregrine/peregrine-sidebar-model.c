@@ -1,0 +1,577 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Peregrine contributors
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+#include <config.h>
+
+#include "peregrine-sidebar-model.h"
+
+#include <glib/gi18n.h>
+#include <gtk/gtk.h>
+
+#include "nautilus-bookmark.h"
+#include "nautilus-file-utilities.h"
+#include "nautilus-scheme.h"
+#include "nautilus-trash-monitor.h"
+
+#include "peregrine.h"
+
+/* Item */
+
+struct _PeregrineSidebarItem
+{
+    GObject parent_instance;
+
+    PeregrineSidebarSection section;
+    PeregrineSidebarItemKind kind;
+    PeregrineSidebarDriveKind drive_kind;
+    char *id;
+    char *label;
+    GIcon *icon;
+    GFile *location;
+    GVolume *volume;
+    GMount *mount;
+};
+
+G_DEFINE_FINAL_TYPE (PeregrineSidebarItem, peregrine_sidebar_item, G_TYPE_OBJECT)
+
+static void
+peregrine_sidebar_item_finalize (GObject *object)
+{
+    PeregrineSidebarItem *self = PEREGRINE_SIDEBAR_ITEM (object);
+
+    g_free (self->id);
+    g_free (self->label);
+    g_clear_object (&self->icon);
+    g_clear_object (&self->location);
+    g_clear_object (&self->volume);
+    g_clear_object (&self->mount);
+
+    G_OBJECT_CLASS (peregrine_sidebar_item_parent_class)->finalize (object);
+}
+
+static void
+peregrine_sidebar_item_class_init (PeregrineSidebarItemClass *klass)
+{
+    G_OBJECT_CLASS (klass)->finalize = peregrine_sidebar_item_finalize;
+}
+
+static void
+peregrine_sidebar_item_init (PeregrineSidebarItem *self)
+{
+}
+
+static PeregrineSidebarItem *
+item_new (PeregrineSidebarSection   section,
+          PeregrineSidebarItemKind  kind,
+          const char               *id,
+          const char               *label,
+          GIcon                    *icon,
+          GFile                    *location)
+{
+    PeregrineSidebarItem *self = g_object_new (PEREGRINE_TYPE_SIDEBAR_ITEM, NULL);
+
+    self->section = section;
+    self->kind = kind;
+    self->id = g_strdup (id);
+    self->label = g_strdup (label);
+    self->icon = (icon != NULL) ? g_object_ref (icon) : NULL;
+    self->location = (location != NULL) ? g_object_ref (location) : NULL;
+
+    return self;
+}
+
+static PeregrineSidebarItem *
+place_new (PeregrineSidebarSection  section,
+           const char              *id,
+           const char              *label,
+           const char              *icon_name,
+           const char              *uri)
+{
+    g_autoptr (GIcon) icon = g_themed_icon_new_with_default_fallbacks (icon_name);
+    g_autoptr (GFile) location = g_file_new_for_uri (uri);
+
+    return item_new (section, PEREGRINE_SIDEBAR_ITEM_PLACE, id, label, icon, location);
+}
+
+PeregrineSidebarSection
+peregrine_sidebar_item_get_section (PeregrineSidebarItem *self)
+{
+    return self->section;
+}
+
+PeregrineSidebarItemKind
+peregrine_sidebar_item_get_kind (PeregrineSidebarItem *self)
+{
+    return self->kind;
+}
+
+PeregrineSidebarDriveKind
+peregrine_sidebar_item_get_drive_kind (PeregrineSidebarItem *self)
+{
+    return self->drive_kind;
+}
+
+/**
+ * peregrine_sidebar_item_get_id:
+ *
+ * Returns: a name for the item that stays the same across rebuilds and
+ * sessions, as stored in `sidebar-hidden-items`.
+ */
+const char *
+peregrine_sidebar_item_get_id (PeregrineSidebarItem *self)
+{
+    return self->id;
+}
+
+const char *
+peregrine_sidebar_item_get_label (PeregrineSidebarItem *self)
+{
+    return self->label;
+}
+
+GIcon *
+peregrine_sidebar_item_get_icon (PeregrineSidebarItem *self)
+{
+    return self->icon;
+}
+
+/**
+ * peregrine_sidebar_item_get_location:
+ *
+ * Returns: (nullable): where the item leads; NULL for a header and for a
+ * volume that is not mounted yet.
+ */
+GFile *
+peregrine_sidebar_item_get_location (PeregrineSidebarItem *self)
+{
+    return self->location;
+}
+
+GVolume *
+peregrine_sidebar_item_get_volume (PeregrineSidebarItem *self)
+{
+    return self->volume;
+}
+
+/**
+ * peregrine_sidebar_item_get_mount:
+ *
+ * Returns: (nullable): the drive's mount when the item was built; the model
+ * rebuilds when mounts change.
+ */
+GMount *
+peregrine_sidebar_item_get_mount (PeregrineSidebarItem *self)
+{
+    return self->mount;
+}
+
+/* Drives */
+
+/**
+ * peregrine_sidebar_classify_drive:
+ * @is_network: the volume is a network share
+ * @media_removable: the drive takes removable media (cards, discs)
+ * @external: the volume is external by upstream's is_external_volume()
+ *
+ * Returns: the group the drive is listed or left out with.
+ */
+PeregrineSidebarDriveKind
+peregrine_sidebar_classify_drive (gboolean is_network,
+                                  gboolean media_removable,
+                                  gboolean external)
+{
+    if (is_network)
+    {
+        return PEREGRINE_SIDEBAR_DRIVE_SERVER;
+    }
+    if (media_removable)
+    {
+        return PEREGRINE_SIDEBAR_DRIVE_REMOVABLE;
+    }
+
+    return external ? PEREGRINE_SIDEBAR_DRIVE_EXTERNAL : PEREGRINE_SIDEBAR_DRIVE_INTERNAL;
+}
+
+const char *
+peregrine_sidebar_drive_kind_to_string (PeregrineSidebarDriveKind kind)
+{
+    switch (kind)
+    {
+        case PEREGRINE_SIDEBAR_DRIVE_INTERNAL:
+        {
+            return "internal";
+        }
+
+        case PEREGRINE_SIDEBAR_DRIVE_EXTERNAL:
+        {
+            return "external";
+        }
+
+        case PEREGRINE_SIDEBAR_DRIVE_REMOVABLE:
+        {
+            return "removable";
+        }
+
+        case PEREGRINE_SIDEBAR_DRIVE_SERVER:
+        {
+            return "server";
+        }
+
+        case PEREGRINE_SIDEBAR_DRIVE_NONE:
+        default:
+        {
+            return NULL;
+        }
+    }
+}
+
+static PeregrineSidebarDriveKind
+classify_volume (GVolume *volume)
+{
+    g_autofree char *class = g_volume_get_identifier (volume, G_VOLUME_IDENTIFIER_KIND_CLASS);
+    g_autoptr (GDrive) drive = g_volume_get_drive (volume);
+
+    return peregrine_sidebar_classify_drive (g_strcmp0 (class, "network") == 0,
+                                             drive != NULL && g_drive_is_media_removable (drive),
+                                             is_external_volume (volume));
+}
+
+static char *
+get_volume_id (GVolume *volume)
+{
+    g_autofree char *uuid = g_volume_get_uuid (volume);
+    g_autofree char *device = NULL;
+
+    if (uuid != NULL)
+    {
+        return g_strconcat ("volume:", uuid, NULL);
+    }
+
+    device = g_volume_get_identifier (volume, G_VOLUME_IDENTIFIER_KIND_UNIX_DEVICE);
+    if (device != NULL)
+    {
+        return g_strconcat ("volume:", device, NULL);
+    }
+
+    return g_strconcat ("volume-name:", g_volume_get_name (volume), NULL);
+}
+
+static gint
+compare_by_label (gconstpointer a,
+                  gconstpointer b)
+{
+    PeregrineSidebarItem *item_a = *(PeregrineSidebarItem **) a;
+    PeregrineSidebarItem *item_b = *(PeregrineSidebarItem **) b;
+
+    /* Servers after drives, then by name. */
+    if ((item_a->drive_kind == PEREGRINE_SIDEBAR_DRIVE_SERVER) !=
+        (item_b->drive_kind == PEREGRINE_SIDEBAR_DRIVE_SERVER))
+    {
+        return (item_a->drive_kind == PEREGRINE_SIDEBAR_DRIVE_SERVER) ? 1 : -1;
+    }
+
+    return g_utf8_collate (item_a->label, item_b->label);
+}
+
+static void
+add_drives (GPtrArray *items)
+{
+    g_autoptr (GVolumeMonitor) monitor = g_volume_monitor_get ();
+    g_autolist (GVolume) volumes = g_volume_monitor_get_volumes (monitor);
+    g_autolist (GMount) mounts = g_volume_monitor_get_mounts (monitor);
+    g_autoptr (GPtrArray) drives = g_ptr_array_new_with_free_func (g_object_unref);
+
+    for (GList *l = volumes; l != NULL; l = l->next)
+    {
+        GVolume *volume = l->data;
+        g_autoptr (GMount) mount = g_volume_get_mount (volume);
+        g_autoptr (GIcon) icon = g_volume_get_symbolic_icon (volume);
+        g_autoptr (GFile) location = NULL;
+        g_autofree char *id = get_volume_id (volume);
+        g_autofree char *name = g_volume_get_name (volume);
+        PeregrineSidebarItem *item;
+
+        if (mount != NULL && g_mount_is_shadowed (mount))
+        {
+            continue;
+        }
+
+        location = (mount != NULL) ? g_mount_get_default_location (mount) : NULL;
+        item = item_new (PEREGRINE_SIDEBAR_SECTION_LOCATIONS, PEREGRINE_SIDEBAR_ITEM_DRIVE,
+                         id, name, icon, location);
+        item->drive_kind = classify_volume (volume);
+        item->volume = g_object_ref (volume);
+        item->mount = (mount != NULL) ? g_object_ref (mount) : NULL;
+        g_ptr_array_add (drives, item);
+    }
+
+    for (GList *l = mounts; l != NULL; l = l->next)
+    {
+        GMount *mount = l->data;
+        g_autoptr (GVolume) volume = g_mount_get_volume (mount);
+        g_autoptr (GFile) root = NULL;
+        g_autoptr (GFile) location = NULL;
+        g_autoptr (GIcon) icon = NULL;
+        g_autofree char *root_uri = NULL;
+        g_autofree char *id = NULL;
+        g_autofree char *name = NULL;
+        PeregrineSidebarItem *item;
+
+        if (volume != NULL || g_mount_is_shadowed (mount))
+        {
+            continue;
+        }
+
+        root = g_mount_get_root (mount);
+        root_uri = g_file_get_uri (root);
+        id = g_strconcat ("mount:", root_uri, NULL);
+        name = g_mount_get_name (mount);
+        icon = g_mount_get_symbolic_icon (mount);
+        location = g_mount_get_default_location (mount);
+        item = item_new (PEREGRINE_SIDEBAR_SECTION_LOCATIONS, PEREGRINE_SIDEBAR_ITEM_DRIVE,
+                         id, name, icon, location);
+        item->drive_kind = g_file_is_native (root) ?
+                           PEREGRINE_SIDEBAR_DRIVE_EXTERNAL :
+                           PEREGRINE_SIDEBAR_DRIVE_SERVER;
+        item->mount = g_object_ref (mount);
+        g_ptr_array_add (drives, item);
+    }
+
+    g_ptr_array_sort (drives, compare_by_label);
+    for (guint i = 0; i < drives->len; i++)
+    {
+        g_ptr_array_add (items, g_object_ref (drives->pdata[i]));
+    }
+}
+
+/* Model */
+
+struct _PeregrineSidebarModel
+{
+    GObject parent_instance;
+
+    GListStore *items;
+    NautilusBookmarkList *bookmarks;
+    GVolumeMonitor *volume_monitor;
+    guint rebuild_id;
+};
+
+G_DEFINE_FINAL_TYPE (PeregrineSidebarModel, peregrine_sidebar_model, G_TYPE_OBJECT)
+
+static gboolean
+should_show_recent (void)
+{
+    GtkSettings *settings = gtk_settings_get_default ();
+    const char * const *schemes = g_vfs_get_supported_uri_schemes (g_vfs_get_default ());
+    gboolean enabled = TRUE;
+
+    if (settings != NULL)
+    {
+        g_object_get (settings, "gtk-recent-files-enabled", &enabled, NULL);
+    }
+
+    return enabled && schemes != NULL && g_strv_contains (schemes, SCHEME_RECENT);
+}
+
+static void
+add_header (GPtrArray               *items,
+            PeregrineSidebarSection  section,
+            const char              *id,
+            const char              *label)
+{
+    g_ptr_array_add (items, item_new (section, PEREGRINE_SIDEBAR_ITEM_HEADER, id, label, NULL, NULL));
+}
+
+static void
+rebuild (PeregrineSidebarModel *self)
+{
+    g_autoptr (GPtrArray) items = g_ptr_array_new_with_free_func (g_object_unref);
+    g_autofree char *home_uri = g_filename_to_uri (g_get_home_dir (), NULL, NULL);
+    g_autoptr (GIcon) trash_icon = nautilus_trash_monitor_get_symbolic_icon ();
+    g_autoptr (GFile) trash = g_file_new_for_uri (SCHEME_TRASH ":///");
+    g_autolist (NautilusBookmark) bookmarks = NULL;
+
+    /* Favorites, one list: the places, whose labels are upstream's sidebar
+     * strings so that their translations come from upstream's domain, and
+     * the GTK bookmarks, which hold the XDG folders too. */
+    if (should_show_recent ())
+    {
+        g_ptr_array_add (items, place_new (PEREGRINE_SIDEBAR_SECTION_DEFAULT, "recent",
+                                           _("Recent"), "document-open-recent-symbolic",
+                                           SCHEME_RECENT ":///"));
+    }
+    g_ptr_array_add (items, place_new (PEREGRINE_SIDEBAR_SECTION_DEFAULT, "starred",
+                                       _("Starred"), "starred-symbolic", SCHEME_STARRED ":///"));
+    g_ptr_array_add (items, place_new (PEREGRINE_SIDEBAR_SECTION_DEFAULT, "home",
+                                       _("Home"), "user-home-symbolic", home_uri));
+    g_ptr_array_add (items, item_new (PEREGRINE_SIDEBAR_SECTION_DEFAULT,
+                                      PEREGRINE_SIDEBAR_ITEM_PLACE,
+                                      "trash", _("Trash"), trash_icon, trash));
+
+    add_header (items, PEREGRINE_SIDEBAR_SECTION_FAVORITES, "header:favorites", P_ ("Favorites"));
+    bookmarks = g_list_copy_deep (nautilus_bookmark_list_get_all (self->bookmarks),
+                                  (GCopyFunc) g_object_ref, NULL);
+    for (GList *l = bookmarks; l != NULL; l = l->next)
+    {
+        NautilusBookmark *bookmark = l->data;
+        g_autofree char *uri = nautilus_bookmark_get_uri (bookmark);
+        g_autofree char *id = g_strconcat ("bookmark:", uri, NULL);
+        g_autoptr (GIcon) icon = nautilus_bookmark_get_symbolic_icon (bookmark);
+
+        g_ptr_array_add (items, item_new (PEREGRINE_SIDEBAR_SECTION_FAVORITES,
+                                          PEREGRINE_SIDEBAR_ITEM_BOOKMARK,
+                                          id, nautilus_bookmark_get_name (bookmark),
+                                          icon, nautilus_bookmark_get_location (bookmark)));
+    }
+
+    add_header (items, PEREGRINE_SIDEBAR_SECTION_LOCATIONS, "header:locations", P_ ("Locations"));
+    add_drives (items);
+    g_ptr_array_add (items, place_new (PEREGRINE_SIDEBAR_SECTION_LOCATIONS, "network",
+                                       _("Network"), "network-computer-symbolic",
+                                       SCHEME_NETWORK_VIEW ":///"));
+
+    g_list_store_splice (self->items, 0, g_list_model_get_n_items (G_LIST_MODEL (self->items)),
+                         items->pdata, items->len);
+}
+
+static gboolean
+rebuild_idle (gpointer user_data)
+{
+    PeregrineSidebarModel *self = user_data;
+
+    self->rebuild_id = 0;
+    rebuild (self);
+
+    return G_SOURCE_REMOVE;
+}
+
+/* Sources often change in bursts (a drive brings volumes and mounts), so
+ * rebuild once afterwards. */
+static void
+queue_rebuild (PeregrineSidebarModel *self)
+{
+    if (self->rebuild_id == 0)
+    {
+        self->rebuild_id = g_idle_add (rebuild_idle, self);
+    }
+}
+
+static void
+peregrine_sidebar_model_dispose (GObject *object)
+{
+    PeregrineSidebarModel *self = PEREGRINE_SIDEBAR_MODEL (object);
+
+    g_clear_handle_id (&self->rebuild_id, g_source_remove);
+    if (self->volume_monitor != NULL)
+    {
+        g_signal_handlers_disconnect_by_data (self->volume_monitor, self);
+    }
+    g_signal_handlers_disconnect_by_data (nautilus_trash_monitor_get (), self);
+    g_clear_object (&self->volume_monitor);
+    g_clear_object (&self->bookmarks);
+    g_clear_object (&self->items);
+
+    G_OBJECT_CLASS (peregrine_sidebar_model_parent_class)->dispose (object);
+}
+
+static void
+peregrine_sidebar_model_class_init (PeregrineSidebarModelClass *klass)
+{
+    G_OBJECT_CLASS (klass)->dispose = peregrine_sidebar_model_dispose;
+}
+
+static void
+peregrine_sidebar_model_init (PeregrineSidebarModel *self)
+{
+    self->items = g_list_store_new (PEREGRINE_TYPE_SIDEBAR_ITEM);
+}
+
+/**
+ * peregrine_sidebar_model_new:
+ * @bookmarks: (nullable): the bookmarks to list in Favorites, usually the
+ *   application's; the computer view needs none
+ *
+ * The items are there right away and follow their sources from then on.
+ */
+PeregrineSidebarModel *
+peregrine_sidebar_model_new (NautilusBookmarkList *bookmarks)
+{
+    PeregrineSidebarModel *self = g_object_new (PEREGRINE_TYPE_SIDEBAR_MODEL, NULL);
+    const char *volume_signals[] =
+    {
+        "volume-added", "volume-removed", "volume-changed",
+        "mount-added", "mount-removed", "mount-changed",
+        "drive-connected", "drive-disconnected", "drive-changed",
+    };
+
+    self->bookmarks = g_object_ref (bookmarks);
+    g_signal_connect_object (bookmarks, "changed", G_CALLBACK (queue_rebuild), self, G_CONNECT_SWAPPED);
+
+    self->volume_monitor = g_volume_monitor_get ();
+    for (guint i = 0; i < G_N_ELEMENTS (volume_signals); i++)
+    {
+        g_signal_connect_swapped (self->volume_monitor, volume_signals[i], G_CALLBACK (queue_rebuild), self);
+    }
+    g_signal_connect_swapped (nautilus_trash_monitor_get (), "trash-state-changed",
+                              G_CALLBACK (queue_rebuild), self);
+
+    rebuild (self);
+
+    return self;
+}
+
+/**
+ * peregrine_sidebar_model_get_items:
+ *
+ * Returns: (transfer none): the items in display order, headers included:
+ * the Favorites header, Recent, Starred, Home, Trash and the bookmarks in
+ * the user's order,
+ * the Locations header, the computer, drives, cloud accounts and the
+ * network,
+ * the Other Drives header and the drives that Locations leaves out, if
+ * there are any.
+ */
+GListModel *
+peregrine_sidebar_model_get_items (PeregrineSidebarModel *self)
+{
+    return G_LIST_MODEL (self->items);
+}
+
+/**
+ * peregrine_sidebar_model_get_bookmarks:
+ *
+ * Returns: (transfer none): the bookmarks listed in Favorites.
+ */
+NautilusBookmarkList *
+peregrine_sidebar_model_get_bookmarks (PeregrineSidebarModel *self)
+{
+    return self->bookmarks;
+}
+
+/**
+ * peregrine_sidebar_model_find:
+ * @id: an item id, as peregrine_sidebar_item_get_id() gives it
+ *
+ * Returns: (transfer full) (nullable): the item with @id, if there is one.
+ */
+PeregrineSidebarItem *
+peregrine_sidebar_model_find (PeregrineSidebarModel *self,
+                              const char            *id)
+{
+    GListModel *items = G_LIST_MODEL (self->items);
+
+    for (guint i = 0; i < g_list_model_get_n_items (items); i++)
+    {
+        g_autoptr (PeregrineSidebarItem) item = g_list_model_get_item (items, i);
+
+        if (g_strcmp0 (item->id, id) == 0)
+        {
+            return g_steal_pointer (&item);
+        }
+    }
+
+    return NULL;
+}

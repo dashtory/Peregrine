@@ -1,4 +1,6 @@
 # Peregrine's files with translatable strings, relative to the source root.
 peregrine/data/peregrine.gschema.xml
 peregrine/resources/ui/peregrine-preferences.blp
+peregrine/peregrine-sidebar-model.c
+peregrine/peregrine-sidebar.c
 peregrine/peregrine.c
