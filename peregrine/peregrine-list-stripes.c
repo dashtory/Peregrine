@@ -8,6 +8,7 @@
 
 #include "peregrine-list-stripes.h"
 
+#include "peregrine-grid-layout.h"
 #include "peregrine-tree-motion.h"
 #include "nautilus-enums.h"
 #include "nautilus-grid-cell.h"
@@ -527,6 +528,7 @@ peregrine_list_stripes_track_cell (NautilusViewCell *cell)
     if (NAUTILUS_IS_GRID_CELL (cell))
     {
         hug_grid_name (cell);
+        peregrine_grid_layout_track_cell (cell);
     }
 
     g_signal_connect (cell, "notify::position", G_CALLBACK (update_row), NULL);

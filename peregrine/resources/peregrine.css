@@ -254,8 +254,43 @@
   background-repeat: no-repeat;
 }
 
+/* The grid: 10px from the edges, the first icon 14px below the top (8 here
+ * and the cell's 6). No gap between columns, which
+ * peregrine/peregrine-grid-layout.c relies on; 6px between rows. The spare
+ * width at the end of a row stays empty. */
 .nautilus-grid-view gridview {
-  padding: 10px;
+  padding: 8px 10px 10px 10px;
+  border-spacing: 0 6px;
+}
+
+/* An item is as wide as its column: its horizontal padding is gone, and the
+ * names of neighbouring columns keep apart by their own margin. */
+.nautilus-grid-view .nautilus-view-cell {
+  padding: 6px 0;
+}
+
+.nautilus-grid-view .icon-ui-labels-box {
+  margin: 0 4px;
+}
+
+/* The column pitch per icon size, max (110, icon + 46): 110 for icons up
+ * to 64. Keep in step with get_pitch () in
+ * peregrine/peregrine-grid-layout.c, which sets these classes on the view. */
+.nautilus-grid-view.peregrine-grid-48 gridview > child,
+.nautilus-grid-view.peregrine-grid-64 gridview > child {
+  min-width: 110px;
+}
+
+.nautilus-grid-view.peregrine-grid-96 gridview > child {
+  min-width: 142px;
+}
+
+.nautilus-grid-view.peregrine-grid-168 gridview > child {
+  min-width: 214px;
+}
+
+.nautilus-grid-view.peregrine-grid-256 gridview > child {
+  min-width: 302px;
 }
 
 /* No focus ring that grows and fades as focus leaves a row or item:

@@ -1240,7 +1240,8 @@ test_grid_hover_and_margins (void)
      * (the cell's padding adds 6), and 10px at the start of the row. */
     g_assert_true (gtk_widget_compute_bounds (grid_view, grid_view, &grid_box));
     g_assert_true (gtk_widget_compute_bounds (child, grid_view, &bounds));
-    g_assert_cmpfloat_with_epsilon (bounds.origin.y - grid_box.origin.y, 10, 0.5);
+    g_assert_cmpfloat_with_epsilon (bounds.origin.y - grid_box.origin.y, 8, 0.5);
+    g_assert_cmpfloat_with_epsilon (bounds.origin.x - grid_box.origin.x, 10, 0.5);
 
     /* A corner of the item, clear of its icon and label. */
     x = bounds.origin.x + 4;
