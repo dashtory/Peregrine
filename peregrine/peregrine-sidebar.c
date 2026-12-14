@@ -31,6 +31,7 @@
 #include "peregrine.h"
 #include "peregrine-preferences.h"
 #include "peregrine-sidebar-resize.h"
+#include "peregrine-smooth-scroll.h"
 
 #ifdef GDK_WINDOWING_X11
 #include <gdk/x11/gdkx.h>
@@ -2906,6 +2907,7 @@ peregrine_sidebar_init (PeregrineSidebar *self)
                                     GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
     gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (scrolled_window), GTK_WIDGET (self->list_box));
     adw_bin_set_child (ADW_BIN (self), scrolled_window);
+    peregrine_smooth_scroll_attach (GTK_SCROLLED_WINDOW (scrolled_window));
 }
 
 /**

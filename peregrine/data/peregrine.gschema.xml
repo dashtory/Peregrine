@@ -18,6 +18,11 @@
       <summary>Animate the interface</summary>
       <description>Folders in the list and sidebar sections slide open and closed, and the rest of the interface moves as GTK and libadwaita animate it. If set to false, none of it moves, whatever the system setting. If set to true, the system setting decides.</description>
     </key>
+    <key type="b" name="smooth-scrolling">
+      <default>true</default>
+      <summary>Scroll smoothly with a mouse wheel</summary>
+      <description>A notch of a mouse wheel glides the files and the sidebar to their new place instead of jumping there. Touchpads scroll smoothly either way. Without animations the glide is a jump too.</description>
+    </key>
     <key type="b" name="own-sidebar">
       <default>true</default>
       <summary>Use Peregrine's sidebar</summary>

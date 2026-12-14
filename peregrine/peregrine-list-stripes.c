@@ -11,6 +11,7 @@
 #include "peregrine-grid-hit.h"
 #include "peregrine-grid-layout.h"
 #include "peregrine-rubberband.h"
+#include "peregrine-smooth-scroll.h"
 #include "peregrine-tree-motion.h"
 #include "nautilus-enums.h"
 #include "nautilus-grid-cell.h"
@@ -557,6 +558,7 @@ peregrine_list_stripes_track_cell (NautilusViewCell *cell)
 
     /* First, so a row's joins see its own marks. */
     peregrine_rubberband_track_cell (cell);
+    peregrine_smooth_scroll_track (GTK_WIDGET (cell));
 
     g_signal_connect (cell, "notify::position", G_CALLBACK (update_row), NULL);
     g_signal_connect (cell, "map", G_CALLBACK (update_row), NULL);

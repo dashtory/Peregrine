@@ -30,6 +30,8 @@ peregrine_sources = files(
   'peregrine-preferences.h',
   'peregrine-rubberband.c',
   'peregrine-rubberband.h',
+  'peregrine-smooth-scroll.c',
+  'peregrine-smooth-scroll.h',
   'peregrine-sidebar-model.c',
   'peregrine-sidebar-model.h',
   'peregrine-sidebar-resize.c',
