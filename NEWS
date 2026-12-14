@@ -1,3 +1,24 @@
+Peregrine 0.1.0
+===============
+
+The first release of Peregrine, a file manager for the Linux desktop based
+on GNOME Files (Nautilus).
+
+* A sidebar in sections that can be collapsed, reordered and trimmed, with
+  cloud accounts and the drives that Locations does not show
+* A compact list in which folders open in place and take drops; a grid with
+  even columns
+* Rename in place, with Tab to the next name; batch rename with a preview of
+  every new name
+* Undo and redo of many steps
+* A preview window for images, PDF, text, audio and video, opened with Space
+* New Folder, Duplicate and Copy Path without dialogs; one dialog for name
+  conflicts
+* Compress to a .zip and extract in one step; a terminal in any folder
+* Smooth scrolling with a mouse wheel, a selection rectangle that selects as
+  it moves, and folders that open under a resting drag
+* Installs beside Files and loads the extensions installed for it
+
 Major Changes in 51.0.1
 =======================
 * Bugfixes:

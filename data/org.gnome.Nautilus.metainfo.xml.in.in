@@ -27,7 +27,17 @@
   <url type="vcs-browser">https://github.com/dashtory/Peregrine</url>
   <launchable type="desktop-id">@appid@.desktop</launchable>
   <releases>
-    <release version="@release-version@" type="snapshot"/>
+    <release version="0.1.0" date="2026-12-14" type="stable">
+      <description>
+        <p>The first release of Peregrine.</p>
+        <ul>
+          <li>A sidebar in sections that can be collapsed, reordered and trimmed</li>
+          <li>A compact list in which folders open in place; a grid with even columns</li>
+          <li>Rename in place, batch rename with a preview, undo and redo of many steps</li>
+          <li>A preview window for images, PDF, text, audio and video</li>
+        </ul>
+      </description>
+    </release>
   </releases>
   <project_license>GPL-3.0-or-later</project_license>
   <developer id="io.github.dashtory">
