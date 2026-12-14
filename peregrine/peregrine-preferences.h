@@ -11,6 +11,7 @@
 
 G_BEGIN_DECLS
 
+#define PEREGRINE_PREFERENCES_ANIMATIONS "animations"
 #define PEREGRINE_PREFERENCES_CONFIRM_EMPTY_TRASH "confirm-empty-trash"
 #define PEREGRINE_PREFERENCES_OWN_SIDEBAR "own-sidebar"
 #define PEREGRINE_PREFERENCES_OPERATION_TOASTS "operation-toasts"
@@ -28,5 +29,7 @@ void peregrine_preferences_set_in_strv (const char *key,
                                         gboolean    present);
 
 void peregrine_preferences_dialog_setup (AdwPreferencesDialog *dialog);
+
+void peregrine_preferences_apply_animations (void);
 
 G_END_DECLS

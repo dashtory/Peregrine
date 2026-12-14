@@ -92,6 +92,13 @@ test_own_sidebar (void)
                                            PEREGRINE_PREFERENCES_OWN_SIDEBAR));
 }
 
+static void
+test_animations (void)
+{
+    g_assert_true (g_settings_get_boolean (peregrine_preferences_get (),
+                                           PEREGRINE_PREFERENCES_ANIMATIONS));
+}
+
 int
 main (int   argc,
       char *argv[])
@@ -109,6 +116,7 @@ main (int   argc,
     g_test_add_func ("/peregrine/defaults/icon-view-zoom", test_icon_view_zoom);
     g_test_add_func ("/peregrine/defaults/list-view-zoom", test_list_view_zoom);
     g_test_add_func ("/peregrine/defaults/own-sidebar", test_own_sidebar);
+    g_test_add_func ("/peregrine/defaults/animations", test_animations);
 
     result = g_test_run ();
 

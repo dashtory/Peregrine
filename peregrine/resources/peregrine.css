@@ -110,6 +110,28 @@
 .nautilus-grid-view gridview > child {
   outline-color: transparent;
 }
+
+/* Tree expanders turn rather than swap their arrow, and the arrow is small
+ * and light: in the dates' tone (the .dimmed opacity), under the pointer
+ * too. A built-in icon fills its content box, which stays 16px: the arrow
+ * is scaled down in it. */
+.nautilus-list-view treeexpander > expander {
+  -gtk-icon-source: -gtk-icontheme("pan-end-symbolic");
+  transition: -gtk-icon-transform 200ms ease-out;
+}
+
+.nautilus-list-view treeexpander > expander:checked {
+  -gtk-icon-transform: rotate(90deg);
+}
+
+.nautilus-list-view treeexpander > expander:dir(rtl) {
+  -gtk-icon-source: -gtk-icontheme("pan-end-symbolic-rtl");
+}
+
+.nautilus-list-view treeexpander > expander:checked:dir(rtl) {
+  -gtk-icon-transform: rotate(-90deg);
+}
+
 /* The arrow near the row's edge: its box starts at the edge, over the name
  * cell's own 6px, so the arrow is 8px into the row (24 with large icons),
  * not 14. With small icons the box is the arrow itself: it starts 2px in,

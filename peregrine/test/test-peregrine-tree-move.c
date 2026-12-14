@@ -20,6 +20,7 @@
 #include <nautilus-window-slot.h>
 
 #include "peregrine/peregrine.h"
+#include "peregrine/peregrine-tree-motion.h"
 
 /* Changes to the list view's tree, moves by drag and drop as the user
  * does them: each file shows once, under the folder it is in, whatever was
@@ -490,6 +491,97 @@ test_tree_delete_open_folders (void)
     fixture_tear_down (&fixture);
 }
 
+/* The tree slides only when a folder opens or closes. A file that comes,
+ * goes or moves in an open folder showed the list before the change
+ * sliding over the list for a moment: a moved file seemed to stay. */
+static void
+on_motion_visible (GtkWidget  *motion,
+                   GParamSpec *pspec,
+                   guint      *slides)
+{
+    if (gtk_widget_get_visible (motion))
+    {
+        (*slides)++;
+    }
+}
+
+static GtkWidget *
+find_by_css_name (GtkWidget  *widget,
+                  const char *name)
+{
+    if (g_strcmp0 (gtk_widget_get_css_name (widget), name) == 0)
+    {
+        return widget;
+    }
+    for (GtkWidget *child = gtk_widget_get_first_child (widget);
+         child != NULL;
+         child = gtk_widget_get_next_sibling (child))
+    {
+        GtkWidget *found = find_by_css_name (child, name);
+
+        if (found != NULL)
+        {
+            return found;
+        }
+    }
+
+    return NULL;
+}
+
+static void
+test_tree_files_do_not_slide (void)
+{
+    const char *hierarchy[] =
+    {
+        "Alpha/",
+        "Alpha/a1",
+        "Beta/",
+        "Beta/b1",
+        "Beta/b2",
+        "Gamma/",
+        "top1",
+        "top2",
+        NULL
+    };
+    Fixture fixture = { 0 };
+    GtkWidget *motion;
+    guint slides = 0;
+
+    fixture_set_up (&fixture, hierarchy);
+    ITER_CONTEXT_WHILE ((motion = find_by_css_name (GTK_WIDGET (fixture.window),
+                                                    PEREGRINE_TREE_MOTION_CSS_NAME)) == NULL);
+    g_signal_connect (motion, "notify::visible", G_CALLBACK (on_motion_visible), &slides);
+
+    /* Opening slides; that is what the count sees. */
+    set_expanded (&fixture, "Alpha", TRUE, 1);
+    set_expanded (&fixture, "Beta", TRUE, 2);
+    g_assert_cmpuint (slides, ==, 2);
+    ITER_CONTEXT_WHILE (gtk_widget_get_visible (motion));
+    slides = 0;
+
+    /* A file comes into an open folder from outside. */
+    {
+        g_autoptr (GFile) file = child_of (fixture.location, "Alpha/a2");
+        g_autoptr (GFileOutputStream) out = g_file_create (file, G_FILE_CREATE_NONE, NULL, NULL);
+        g_autoptr (GtkTreeListRow) row = NULL;
+
+        ITER_CONTEXT_WHILE ((row = find_row (&fixture, "Alpha/a2")) == NULL);
+    }
+    /* Files dropped into open folders, out of one, and into a closed one. */
+    drop_move (&fixture, (const char *[]) { "top1", NULL }, "Alpha");
+    drop_move (&fixture, (const char *[]) { "Alpha/a1", "Beta/b1", NULL }, "Beta");
+    drop_move (&fixture, (const char *[]) { "Beta/b2", NULL }, "");
+    drop_move (&fixture, (const char *[]) { "top2", "Alpha/a2", NULL }, "Gamma");
+    assert_shown_in (&fixture, "Beta/a1", "Beta");
+    assert_shown_in (&fixture, "b2", "");
+    assert_not_shown (&fixture, "Gamma/top2");
+
+    g_assert_cmpuint (slides, ==, 0);
+    g_assert_false (gtk_widget_get_visible (motion));
+
+    fixture_tear_down (&fixture);
+}
+
 /* The user's first steps: files between open folders, onto a closed one
  * and to the top. */
 static void
@@ -573,6 +665,8 @@ main (int   argc,
                      test_tree_closed_folder_unloads);
     g_test_add_func ("/peregrine/list-view/tree-delete-open-folders",
                      test_tree_delete_open_folders);
+    g_test_add_func ("/peregrine/list-view/tree-files-do-not-slide",
+                     test_tree_files_do_not_slide);
 
     return g_test_run ();
 }

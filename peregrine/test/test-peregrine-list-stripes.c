@@ -6,6 +6,7 @@
 
 #define G_LOG_DOMAIN "test-peregrine-list-stripes"
 
+#include <math.h>
 #include <test-utilities.h>
 
 #include <nautilus-application.h>
@@ -20,6 +21,7 @@
 
 #include "peregrine/peregrine.h"
 #include "peregrine/peregrine-list-stripes.h"
+#include "peregrine/peregrine-tree-motion.h"
 
 #define FILE_COUNT 40
 
@@ -559,6 +561,40 @@ test_list_selection_joined (void)
     test_clear_tmp_dir ();
 }
 
+/* A selected file shows by its background alone: no focus ring. */
+static void
+test_list_selected_no_ring (void)
+{
+    GtkWindow *window = GTK_WINDOW (gtk_window_new ());
+    g_autoptr (NautilusWindowSlot) slot = NULL;
+    GtkWidget *column_view;
+    GtkWidget *list_view;
+    GtkWidget *row;
+    graphene_rect_t bounds;
+    int middle;
+
+    create_multiple_files ("ring", 2);
+    column_view = show_list_view (window, &slot, 3);
+    list_view = get_list_view (column_view);
+
+    gtk_selection_model_select_item (gtk_column_view_get_model (GTK_COLUMN_VIEW (column_view)), 0, TRUE);
+    row = get_row_at_position (list_view, 0);
+    /* The test's window is not active, so focus does not show on its own. */
+    gtk_widget_set_state_flags (row, GTK_STATE_FLAG_FOCUSED | GTK_STATE_FLAG_FOCUS_VISIBLE, FALSE);
+    wait_for_frames (list_view);
+    g_assert_true (gtk_widget_get_state_flags (row) & GTK_STATE_FLAG_SELECTED);
+
+    /* libadwaita's ring is 2px inside the row's edge. */
+    g_assert_true (gtk_widget_compute_bounds (row, list_view, &bounds));
+    middle = bounds.origin.y + bounds.size.height / 2;
+    g_assert_true (colors_match (get_pixel_at (list_view, bounds.origin.x + 1, middle),
+                                 get_pixel_at (list_view, bounds.origin.x + 5, middle)));
+    gtk_widget_unset_state_flags (row, GTK_STATE_FLAG_FOCUSED | GTK_STATE_FLAG_FOCUS_VISIBLE);
+
+    gtk_window_destroy (window);
+    test_clear_tmp_dir ();
+}
+
 /* The system's accent colour as a native-order ARGB value, as drawn. */
 static guint32
 get_accent_pixel (void)
@@ -715,6 +751,216 @@ test_no_focus_ring (void)
     g_assert_true (focus_leaves_edge (child, grid_view));
 
     gtk_window_destroy (window);
+    test_clear_tmp_dir ();
+}
+
+static GtkWidget *
+find_by_css_name (GtkWidget  *widget,
+                  const char *css_name)
+{
+    if (g_strcmp0 (gtk_widget_get_css_name (widget), css_name) == 0)
+    {
+        return widget;
+    }
+
+    for (GtkWidget *child = gtk_widget_get_first_child (widget);
+         child != NULL;
+         child = gtk_widget_get_next_sibling (child))
+    {
+        GtkWidget *found = find_by_css_name (child, css_name);
+
+        if (found != NULL)
+        {
+            return found;
+        }
+    }
+
+    return NULL;
+}
+
+/* @widget's rendering, as native-order ARGB values; @width wide. */
+static guint32 *
+render (GtkWidget *widget,
+        int       *width)
+{
+    graphene_rect_t box;
+    int height;
+    g_autoptr (GdkPaintable) paintable = gtk_widget_paintable_new (widget);
+    GtkSnapshot *snapshot = gtk_snapshot_new ();
+    g_autoptr (GskRenderNode) node = NULL;
+    g_autoptr (GskRenderer) renderer = gsk_cairo_renderer_new ();
+    g_autoptr (GdkTexture) texture = NULL;
+    guint32 *pixels;
+
+    g_assert_true (gtk_widget_compute_bounds (widget, widget, &box));
+    *width = ceilf (box.size.width);
+    height = ceilf (box.size.height);
+    gdk_paintable_snapshot (paintable, snapshot, *width, height);
+    node = gtk_snapshot_free_to_node (snapshot);
+    g_assert_nonnull (node);
+    g_assert_true (gsk_renderer_realize_for_display (renderer, gtk_widget_get_display (widget), NULL));
+    texture = gsk_renderer_render_texture (renderer, node, &GRAPHENE_RECT_INIT (0, 0, *width, height));
+    gsk_renderer_unrealize (renderer);
+    pixels = g_new (guint32, *width * height);
+    gdk_texture_download (texture, (guint8 *) pixels, *width * 4);
+
+    return pixels;
+}
+
+/* Pixels that differ between two renderings inside @area. */
+static guint
+count_differences (const guint32         *a,
+                   const guint32         *b,
+                   int                    width,
+                   const graphene_rect_t *area)
+{
+    guint differences = 0;
+
+    for (int y = ceilf (area->origin.y); y < floorf (area->origin.y + area->size.height); y++)
+    {
+        for (int x = ceilf (area->origin.x); x < floorf (area->origin.x + area->size.width); x++)
+        {
+            differences += a[y * width + x] != b[y * width + x];
+        }
+    }
+
+    return differences;
+}
+
+/* The window's rendering with the tree's motion at @progress. */
+static guint32 *
+render_at (GtkWindow *window,
+           GtkWidget *motion,
+           double     progress)
+{
+    int width;
+
+    g_object_set (motion, "progress", progress, NULL);
+    /* A widget needing a new layout renders as nothing. */
+    wait_for_frames (motion);
+
+    return render (GTK_WIDGET (window), &width);
+}
+
+/* The motion of a folder opening or closing, paused once it plays. */
+static GtkWidget *
+pause_motion (GtkWindow *window)
+{
+    GtkWidget *motion = find_by_css_name (GTK_WIDGET (window), PEREGRINE_TREE_MOTION_CSS_NAME);
+    AdwAnimation *animation;
+
+    g_assert_nonnull (motion);
+    g_assert_true (gtk_widget_get_visible (motion));
+    animation = g_object_get_data (G_OBJECT (motion), PEREGRINE_TREE_MOTION_ANIMATION_KEY);
+    ITER_CONTEXT_WHILE (adw_animation_get_state (animation) != ADW_ANIMATION_PLAYING);
+    adw_animation_pause (animation);
+
+    return motion;
+}
+
+static void
+end_motion (GtkWidget *motion)
+{
+    adw_animation_skip (g_object_get_data (G_OBJECT (motion), PEREGRINE_TREE_MOTION_ANIMATION_KEY));
+    g_assert_false (gtk_widget_get_visible (motion));
+}
+
+/* A folder opening in the tree slides everything below it down, its items
+ * coming out from under it, and closing slides them back up under it, in
+ * the same time whatever their number. Halfway, the area below the folder
+ * shows neither the list before nor after; at the start and the end it
+ * matches them. */
+static void
+test_tree_rows_slide (void)
+{
+    GtkWindow *window = GTK_WINDOW (gtk_window_new ());
+    g_autoptr (NautilusWindowSlot) slot = NULL;
+    g_autoptr (GFile) dir = g_file_new_build_filename (test_get_tmp_dir (), "slide_dir", NULL);
+    GtkWidget *column_view;
+    GtkWidget *list_view;
+    GtkWidget *motion;
+    GListModel *model;
+    g_autoptr (GtkTreeListRow) folder = NULL;
+    graphene_rect_t folder_box, list_box, area;
+    int width;
+    g_autofree guint32 *closed = NULL;
+    g_autofree guint32 *start = NULL;
+    g_autofree guint32 *middle = NULL;
+    g_autofree guint32 *end = NULL;
+    g_autofree guint32 *open = NULL;
+
+    g_settings_set_boolean (nautilus_list_view_preferences, NAUTILUS_PREFERENCES_LIST_VIEW_USE_TREE, TRUE);
+    g_object_set (gtk_settings_get_default (), "gtk-enable-animations", TRUE, NULL);
+    create_multiple_files ("slide", 2);
+    /* Two: an even number keeps the rows below on the same stripes, which
+     * follow positions. */
+    for (guint i = 0; i < 2; i++)
+    {
+        g_autofree char *name = g_strdup_printf ("child_%u", i);
+        g_autoptr (GFile) child = g_file_get_child (dir, name);
+        g_autoptr (GFileOutputStream) out = g_file_create (child, G_FILE_CREATE_NONE, NULL, NULL);
+    }
+    column_view = show_list_view (window, &slot, 3);
+    list_view = get_list_view (column_view);
+    model = G_LIST_MODEL (gtk_column_view_get_model (GTK_COLUMN_VIEW (column_view)));
+    /* As NautilusWindow is, which gives the list its background. */
+    gtk_widget_add_css_class (GTK_WIDGET (window), "view");
+    wait_for_frames (list_view);
+
+    /* Below the folder, which comes first, inside the list; the scroll bar
+     * comes and goes on the right, and the edge of the window's rounded
+     * corners blends a little differently at the bottom. */
+    g_assert_true (gtk_widget_compute_bounds (get_row_at_position (list_view, 0), GTK_WIDGET (window), &folder_box));
+    g_assert_true (gtk_widget_compute_bounds (list_view, GTK_WIDGET (window), &list_box));
+    graphene_rect_init (&area, list_box.origin.x, folder_box.origin.y + folder_box.size.height,
+                        list_box.size.width - 24,
+                        list_box.origin.y + list_box.size.height - folder_box.origin.y - folder_box.size.height - 16);
+    closed = render (GTK_WIDGET (window), &width);
+
+    folder = g_list_model_get_item (model, 0);
+    g_assert_true (GTK_IS_TREE_LIST_ROW (folder));
+    gtk_tree_list_row_set_expanded (folder, TRUE);
+    ITER_CONTEXT_WHILE (g_list_model_get_n_items (model) < 5);
+    motion = pause_motion (window);
+    start = render_at (window, motion, 0);
+    middle = render_at (window, motion, 0.5);
+    end = render_at (window, motion, 1);
+    end_motion (motion);
+    wait_for_frames (list_view);
+    open = render (GTK_WIDGET (window), &width);
+    g_assert_cmpuint (count_differences (closed, start, width, &area), ==, 0);
+    g_assert_cmpuint (count_differences (end, open, width, &area), ==, 0);
+    g_assert_cmpuint (count_differences (middle, start, width, &area), >, 0);
+    g_assert_cmpuint (count_differences (middle, open, width, &area), >, 0);
+
+    g_clear_pointer (&start, g_free);
+    g_clear_pointer (&middle, g_free);
+    g_clear_pointer (&end, g_free);
+    gtk_tree_list_row_set_expanded (folder, FALSE);
+    ITER_CONTEXT_WHILE (g_list_model_get_n_items (model) > 3);
+    motion = pause_motion (window);
+    start = render_at (window, motion, 0);
+    middle = render_at (window, motion, 0.5);
+    end = render_at (window, motion, 1);
+    end_motion (motion);
+    wait_for_frames (list_view);
+    g_clear_pointer (&closed, g_free);
+    closed = render (GTK_WIDGET (window), &width);
+    g_assert_cmpuint (count_differences (open, start, width, &area), ==, 0);
+    g_assert_cmpuint (count_differences (end, closed, width, &area), ==, 0);
+    g_assert_cmpuint (count_differences (middle, start, width, &area), >, 0);
+    g_assert_cmpuint (count_differences (middle, closed, width, &area), >, 0);
+
+    /* Without animations, nothing moves. */
+    g_object_set (gtk_settings_get_default (), "gtk-enable-animations", FALSE, NULL);
+    gtk_tree_list_row_set_expanded (folder, TRUE);
+    ITER_CONTEXT_WHILE (g_list_model_get_n_items (model) < 5);
+    wait_for_frames (list_view);
+    g_assert_false (gtk_widget_get_visible (motion));
+
+    gtk_window_destroy (window);
+    g_settings_reset (nautilus_list_view_preferences, NAUTILUS_PREFERENCES_LIST_VIEW_USE_TREE);
+    gtk_settings_reset_property (gtk_settings_get_default (), "gtk-enable-animations");
     test_clear_tmp_dir ();
 }
 
@@ -995,10 +1241,14 @@ main (int   argc,
                      test_list_no_hover_highlight);
     g_test_add_func ("/peregrine/list-view/selection-joined",
                      test_list_selection_joined);
+    g_test_add_func ("/peregrine/list-view/selected-no-ring",
+                     test_list_selected_no_ring);
     g_test_add_func ("/peregrine/list-view/no-focus-ring",
                      test_no_focus_ring);
     g_test_add_func ("/peregrine/list-view/selection-accent",
                      test_list_selection_accent);
+    g_test_add_func ("/peregrine/list-view/tree-rows-slide",
+                     test_tree_rows_slide);
     g_test_add_func ("/peregrine/list-view/margins",
                      test_list_margins);
     g_test_add_func ("/peregrine/grid-view/hover-and-margins",

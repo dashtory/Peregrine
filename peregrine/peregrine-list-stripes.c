@@ -8,7 +8,9 @@
 
 #include "peregrine-list-stripes.h"
 
+#include "peregrine-tree-motion.h"
 #include "nautilus-grid-cell.h"
+
 #define FILL_STATE_KEY "peregrine-stripes-fill"
 /* Keep in step with the odd row rule in peregrine.css. */
 #define STRIPE_COLOR "color-mix(in srgb, currentColor 5%, transparent)"
@@ -29,6 +31,7 @@ typedef struct
     char *style_class;
     char *css;
     guint idle_id;
+    guint tick_id;
     /* The view's selection, for joining adjacent selected rows. */
     GtkSelectionModel *selection;
 } FillState;
@@ -130,6 +133,9 @@ update_all_joins (FillState *state)
     }
 }
 
+static void schedule_fill (FillState *state);
+static void schedule_fill_after_layout (FillState *state);
+
 /* The view sets a new model when it loads another folder. */
 static void
 track_selection (FillState *state)
@@ -155,6 +161,11 @@ track_selection (FillState *state)
                                NULL, G_CONNECT_SWAPPED | G_CONNECT_AFTER);
         g_signal_connect_data (selection, "items-changed", G_CALLBACK (update_all_joins), state,
                                NULL, G_CONNECT_SWAPPED | G_CONNECT_AFTER);
+        /* While all rows fit, the adjustment does not change as rows come
+         * and go, a folder opening in the tree for one. The rows have their
+         * new positions at once, but their places only after the next
+         * layout. */
+        g_signal_connect_swapped (selection, "items-changed", G_CALLBACK (schedule_fill_after_layout), state);
     }
 
     update_all_joins (state);
@@ -295,7 +306,31 @@ build_fill_css (FillState *state)
     }
 
     /* The last row is not laid out yet. */
-    return g_strdup (state->css);
+    return NULL;
+}
+
+static gboolean
+retry_fill (GtkWidget     *widget,
+            GdkFrameClock *clock,
+            gpointer       user_data)
+{
+    FillState *state = user_data;
+
+    state->tick_id = 0;
+    schedule_fill (state);
+
+    return G_SOURCE_REMOVE;
+}
+
+static void
+schedule_fill_after_layout (FillState *state)
+{
+    /* A tick comes at the start of a frame: the idle callback it adds runs
+     * after that frame's layout. */
+    if (state->tick_id == 0)
+    {
+        state->tick_id = gtk_widget_add_tick_callback (state->column_view, retry_fill, state, NULL);
+    }
 }
 
 static gboolean
@@ -305,6 +340,13 @@ update_fill (gpointer user_data)
     g_autofree char *css = build_fill_css (state);
 
     state->idle_id = 0;
+
+    if (css == NULL)
+    {
+        /* Look again once the next frame has laid the rows out. */
+        schedule_fill_after_layout (state);
+        return G_SOURCE_REMOVE;
+    }
 
     if (g_strcmp0 (css, state->css) != 0)
     {
@@ -332,6 +374,10 @@ fill_state_free (gpointer data)
     FillState *state = data;
 
     g_clear_handle_id (&state->idle_id, g_source_remove);
+    if (state->tick_id != 0)
+    {
+        gtk_widget_remove_tick_callback (state->column_view, state->tick_id);
+    }
     g_signal_handlers_disconnect_by_data (state->column_view, state);
     if (state->selection != NULL)
     {
@@ -388,6 +434,8 @@ track_fill (GtkWidget *row)
 
     g_signal_connect_swapped (column_view, "notify::model", G_CALLBACK (track_selection), state);
     track_selection (state);
+
+    peregrine_tree_motion_track (GTK_COLUMN_VIEW (column_view));
 }
 
 static void

@@ -69,6 +69,45 @@ peregrine_preferences_set_in_strv (const char *key,
     g_settings_set_strv (settings, key, (const char * const *) updated);
 }
 
+static void
+update_animations (GSettings *settings)
+{
+    GtkSettings *gtk_settings = gtk_settings_get_default ();
+
+    if (gtk_settings == NULL)
+    {
+        return;
+    }
+
+    if (g_settings_get_boolean (settings, PEREGRINE_PREFERENCES_ANIMATIONS))
+    {
+        /* Back to the system's choice, which may be reduced motion. */
+        gtk_settings_reset_property (gtk_settings, "gtk-enable-animations");
+    }
+    else
+    {
+        g_object_set (gtk_settings, "gtk-enable-animations", FALSE, NULL);
+    }
+}
+
+/**
+ * peregrine_preferences_apply_animations:
+ *
+ * Keeps the application's animations in step with the "animations" key:
+ * off turns GTK's and libadwaita's animations off in this application only;
+ * on leaves them to the system setting. Peregrine's own animations follow
+ * the same GTK setting.
+ */
+void
+peregrine_preferences_apply_animations (void)
+{
+    GSettings *settings = peregrine_preferences_get ();
+
+    g_signal_connect (settings, "changed::" PEREGRINE_PREFERENCES_ANIMATIONS,
+                      G_CALLBACK (update_animations), NULL);
+    update_animations (settings);
+}
+
 /**
  * peregrine_preferences_dialog_setup:
  * @dialog: the application's preferences dialog
@@ -84,6 +123,7 @@ peregrine_preferences_dialog_setup (AdwPreferencesDialog *dialog)
     AdwPreferencesPage *page = adw_preferences_dialog_get_visible_page (dialog);
     AdwPreferencesGroup *group;
     GObject *confirm_empty_trash_row;
+    GObject *animations_row;
     GApplication *application;
 
     g_return_if_fail (page != NULL);
@@ -99,10 +139,15 @@ peregrine_preferences_dialog_setup (AdwPreferencesDialog *dialog)
 
     group = ADW_PREFERENCES_GROUP (gtk_builder_get_object (builder, "peregrine_preferences_group"));
     confirm_empty_trash_row = gtk_builder_get_object (builder, "confirm_empty_trash_row");
+    animations_row = gtk_builder_get_object (builder, "animations_row");
 
     g_settings_bind (peregrine_preferences_get (),
                      PEREGRINE_PREFERENCES_CONFIRM_EMPTY_TRASH,
                      confirm_empty_trash_row, "active",
+                     G_SETTINGS_BIND_DEFAULT);
+    g_settings_bind (peregrine_preferences_get (),
+                     PEREGRINE_PREFERENCES_ANIMATIONS,
+                     animations_row, "active",
                      G_SETTINGS_BIND_DEFAULT);
 
     adw_preferences_page_add (page, group);

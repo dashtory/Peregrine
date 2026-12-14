@@ -18,10 +18,13 @@
 #include "peregrine/peregrine-preferences.h"
 #include "peregrine/peregrine-sidebar-settings.h"
 
+/* The first switch row under @widget, or the one titled @title. */
 static AdwSwitchRow *
-find_switch_row (GtkWidget *widget)
+find_switch_row (GtkWidget  *widget,
+                 const char *title)
 {
-    if (ADW_IS_SWITCH_ROW (widget))
+    if (ADW_IS_SWITCH_ROW (widget) &&
+        (title == NULL || g_strcmp0 (adw_preferences_row_get_title (ADW_PREFERENCES_ROW (widget)), title) == 0))
     {
         return ADW_SWITCH_ROW (widget);
     }
@@ -30,7 +33,7 @@ find_switch_row (GtkWidget *widget)
          child != NULL;
          child = gtk_widget_get_next_sibling (child))
     {
-        AdwSwitchRow *row = find_switch_row (child);
+        AdwSwitchRow *row = find_switch_row (child, title);
 
         if (row != NULL)
         {
@@ -55,7 +58,7 @@ test_confirm_empty_trash_row (void)
     peregrine_preferences_dialog_setup (dialog);
 
     /* Added to the existing page; the Sidebar page is another one. */
-    row = find_switch_row (GTK_WIDGET (page));
+    row = find_switch_row (GTK_WIDGET (page), NULL);
     g_assert_nonnull (row);
     g_assert_true (adw_switch_row_get_active (row));
 
@@ -64,6 +67,44 @@ test_confirm_empty_trash_row (void)
 
     g_settings_set_boolean (settings, PEREGRINE_PREFERENCES_CONFIRM_EMPTY_TRASH, TRUE);
     g_assert_true (adw_switch_row_get_active (row));
+
+    g_object_unref (dialog);
+}
+
+static gboolean
+get_gtk_animations (void)
+{
+    gboolean enabled;
+
+    g_object_get (gtk_settings_get_default (), "gtk-enable-animations", &enabled, NULL);
+
+    return enabled;
+}
+
+/* The Animations row turns the application's animations off, and back to
+ * the system's choice. */
+static void
+test_animations_row (void)
+{
+    AdwPreferencesDialog *dialog = ADW_PREFERENCES_DIALOG (adw_preferences_dialog_new ());
+    AdwPreferencesPage *page = ADW_PREFERENCES_PAGE (adw_preferences_page_new ());
+    gboolean system_value = get_gtk_animations ();
+    AdwSwitchRow *row;
+
+    g_object_ref_sink (dialog);
+    adw_preferences_dialog_add (dialog, page);
+    peregrine_preferences_dialog_setup (dialog);
+
+    row = find_switch_row (GTK_WIDGET (page), "_Animations");
+    g_assert_nonnull (row);
+    g_assert_true (adw_switch_row_get_active (row));
+
+    adw_switch_row_set_active (row, FALSE);
+    g_assert_false (g_settings_get_boolean (peregrine_preferences_get (), PEREGRINE_PREFERENCES_ANIMATIONS));
+    g_assert_false (get_gtk_animations ());
+
+    adw_switch_row_set_active (row, TRUE);
+    g_assert_cmpint (get_gtk_animations (), ==, system_value);
 
     g_object_unref (dialog);
 }
@@ -273,10 +314,12 @@ main (int   argc,
     gtk_test_init (&argc, &argv, G_TEST_OPTION_ISOLATE_DIRS, NULL);
     adw_init ();
     peregrine_register_resource ();
+    peregrine_preferences_apply_animations ();
     nautilus_ensure_extension_points ();
     nautilus_global_preferences_init ();
 
     g_test_add_func ("/peregrine/preferences-dialog/confirm-empty-trash-row", test_confirm_empty_trash_row);
+    g_test_add_func ("/peregrine/preferences-dialog/animations-row", test_animations_row);
     g_test_add_func ("/peregrine/preferences-dialog/sidebar-page", test_sidebar_page);
     g_test_add_func ("/peregrine/preferences-dialog/sidebar-folders", test_sidebar_folders);
 

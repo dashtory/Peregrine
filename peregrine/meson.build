@@ -32,6 +32,8 @@ peregrine_sources = files(
   'peregrine-sidebar-settings.h',
   'peregrine-sidebar.c',
   'peregrine-sidebar.h',
+  'peregrine-tree-motion.c',
+  'peregrine-tree-motion.h',
   'peregrine.c',
   'peregrine.h',
 ) + peregrine_resources

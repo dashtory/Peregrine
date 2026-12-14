@@ -13,6 +13,11 @@
       <summary>Show a notification when a file operation ends</summary>
       <description>If set to true, a notification appears at the bottom of the window after files are moved, copied, trashed or deleted, some with an Undo button. By default they are left out; Undo stays in the menu and on its key.</description>
     </key>
+    <key type="b" name="animations">
+      <default>true</default>
+      <summary>Animate the interface</summary>
+      <description>Folders in the list and sidebar sections slide open and closed, and the rest of the interface moves as GTK and libadwaita animate it. If set to false, none of it moves, whatever the system setting. If set to true, the system setting decides.</description>
+    </key>
     <key type="b" name="own-sidebar">
       <default>true</default>
       <summary>Use Peregrine's sidebar</summary>
