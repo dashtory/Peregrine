@@ -8,6 +8,8 @@
 
 #include <glib.h>
 
+#include "peregrine/peregrine-computer-directory.h"
+
 gboolean
 nautilus_scheme_is_internal (const char *scheme)
 {
@@ -17,5 +19,6 @@ nautilus_scheme_is_internal (const char *scheme)
            g_str_equal (scheme, SCHEME_RECENT) ||
            g_str_equal (scheme, SCHEME_SEARCH) ||
            g_str_equal (scheme, SCHEME_STARRED) ||
-           g_str_equal (scheme, SCHEME_TRASH);
+           g_str_equal (scheme, SCHEME_TRASH) ||
+           g_str_equal (scheme, PEREGRINE_SCHEME_COMPUTER_VIEW) /* peregrine: computer view */;
 }

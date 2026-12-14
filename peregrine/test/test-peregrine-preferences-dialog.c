@@ -155,6 +155,15 @@ test_sidebar_page (void)
     gtk_check_button_set_active (check, TRUE);
     g_assert_false (key_has (PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_ITEMS, "network"));
 
+    /* The computer, under its name, as in the sidebar. */
+    check = find_check (sidebar_page, g_get_host_name ());
+    g_assert_nonnull (check);
+    g_assert_true (gtk_check_button_get_active (check));
+    gtk_check_button_set_active (check, FALSE);
+    g_assert_true (key_has (PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_ITEMS, "computer"));
+    g_settings_set_strv (settings, PEREGRINE_PREFERENCES_SIDEBAR_HIDDEN_ITEMS, NULL);
+    g_assert_true (gtk_check_button_get_active (check));
+
     /* Kinds of drives: every kind is listed by default. */
     check = find_check (sidebar_page, "Internal Disks");
     g_assert_nonnull (check);

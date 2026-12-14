@@ -23,6 +23,7 @@
 #include <nautilus-window-slot.h>
 
 #include "peregrine/peregrine.h"
+#include "peregrine/peregrine-computer-directory.h"
 #include "peregrine/peregrine-preferences.h"
 #include "peregrine/peregrine-sidebar.h"
 #include "peregrine/peregrine-sidebar-resize.h"
@@ -786,6 +787,37 @@ test_drop_file (Fixture       *fixture,
     }
     g_assert_false (g_file_query_exists (file, NULL));
     g_assert_true (g_file_query_exists (moved, NULL));
+}
+
+/* The computer row opens the computer view and takes no files: nothing can
+ * be made there. */
+static void
+test_open_computer (Fixture       *fixture,
+                    gconstpointer  user_data)
+{
+    g_autoptr (NautilusWindowSlot) slot = nautilus_window_slot_new (NAUTILUS_MODE_BROWSE);
+    g_autoptr (GFile) computer = g_file_new_for_uri (PEREGRINE_COMPUTER_VIEW_URI);
+    g_autoptr (GFile) file = g_file_new_build_filename (test_get_tmp_dir (), "file.txt", NULL);
+    g_autoptr (GFileOutputStream) stream = g_file_create (file, G_FILE_CREATE_NONE, NULL, NULL);
+    g_autoptr (NautilusFile) nautilus_file = NULL;
+    g_auto (GValue) value = G_VALUE_INIT;
+
+    g_object_set (fixture->sidebar, "window-slot", slot, NULL);
+
+    g_signal_emit_by_name (fixture->list_box, "row-activated", get_row (fixture, "computer"));
+    ITER_CONTEXT_WHILE (nautilus_window_slot_get_location (slot) == NULL ||
+                        !g_file_equal (nautilus_window_slot_get_location (slot), computer));
+    g_assert_true (gtk_list_box_get_selected_row (fixture->list_box) == get_row (fixture, "computer"));
+    g_assert_cmpstr (nautilus_window_slot_get_title (slot), ==, g_get_host_name ());
+
+    g_assert_nonnull (stream);
+    g_output_stream_close (G_OUTPUT_STREAM (stream), NULL, NULL);
+    nautilus_file = load_file (file);
+    set_files (&value, file, NULL);
+    wait_for_drop_into (fixture, &value, fixture->bookmark_id);
+    assert_drop (fixture, &value, row_y (fixture, "computer", 0.5), 0, NULL, -1);
+
+    g_object_set (fixture->sidebar, "window-slot", NULL, NULL);
 }
 
 /* A dragged bookmark goes above or below the Favorites row it is over,
@@ -1586,6 +1618,8 @@ main (int   argc,
                 fixture_set_up, test_hide_items, fixture_tear_down);
     g_test_add ("/peregrine/sidebar/open-and-select", Fixture, NULL,
                 fixture_set_up, test_open_and_select, fixture_tear_down);
+    g_test_add ("/peregrine/sidebar/open-computer", Fixture, NULL,
+                fixture_set_up, test_open_computer, fixture_tear_down);
     g_test_add ("/peregrine/sidebar/item-menus", Fixture, NULL,
                 fixture_set_up, test_item_menus, fixture_tear_down);
     g_test_add ("/peregrine/sidebar/remove-bookmark", Fixture, NULL,

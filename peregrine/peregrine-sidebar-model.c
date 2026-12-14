@@ -17,6 +17,7 @@
 #include "nautilus-trash-monitor.h"
 
 #include "peregrine.h"
+#include "peregrine-computer-directory.h"
 
 /* Item */
 
@@ -276,8 +277,20 @@ compare_by_label (gconstpointer a,
     return g_utf8_collate (item_a->label, item_b->label);
 }
 
-static void
-add_drives (GPtrArray *items)
+/**
+ * peregrine_sidebar_get_drives:
+ *
+ * Lists volumes, with or without a mount, then mounts that have no volume
+ * (servers, bind mounts), servers last and each group by name. Shadowed
+ * mounts are left out, as upstream does. The sidebar lists the mounted ones
+ * the user keeps (peregrine_sidebar_lists()); the computer view lists
+ * them all, so both agree on what a drive is.
+ *
+ * Returns: (transfer full) (element-type PeregrineSidebarItem): drive
+ *   items of the Locations section, whatever the user removes.
+ */
+GPtrArray *
+peregrine_sidebar_get_drives (void)
 {
     g_autoptr (GVolumeMonitor) monitor = g_volume_monitor_get ();
     g_autolist (GVolume) volumes = g_volume_monitor_get_volumes (monitor);
@@ -341,6 +354,15 @@ add_drives (GPtrArray *items)
     }
 
     g_ptr_array_sort (drives, compare_by_label);
+
+    return g_steal_pointer (&drives);
+}
+
+static void
+add_drives (GPtrArray *items)
+{
+    g_autoptr (GPtrArray) drives = peregrine_sidebar_get_drives ();
+
     for (guint i = 0; i < drives->len; i++)
     {
         g_ptr_array_add (items, g_object_ref (drives->pdata[i]));
@@ -433,7 +455,12 @@ rebuild (PeregrineSidebarModel *self)
                                           icon, nautilus_bookmark_get_location (bookmark)));
     }
 
+    /* Locations: the computer first, drives and servers, cloud accounts,
+     * then the network. */
     add_header (items, PEREGRINE_SIDEBAR_SECTION_LOCATIONS, "header:locations", P_ ("Locations"));
+    g_ptr_array_add (items, place_new (PEREGRINE_SIDEBAR_SECTION_LOCATIONS, "computer",
+                                       peregrine_computer_get_name (), "computer-symbolic",
+                                       PEREGRINE_COMPUTER_VIEW_URI));
     add_drives (items);
     g_ptr_array_add (items, place_new (PEREGRINE_SIDEBAR_SECTION_LOCATIONS, "network",
                                        _("Network"), "network-computer-symbolic",

@@ -11,6 +11,7 @@
 #include <glib/gi18n.h>
 
 #include "peregrine.h"
+#include "peregrine-computer-directory.h"
 #include "peregrine-preferences.h"
 #include "peregrine-sidebar-model.h"
 
@@ -288,6 +289,8 @@ peregrine_sidebar_settings_page_new (NautilusBookmarkList *bookmarks)
 
     group = add_group (page, P_ ("Locations"),
                        P_ ("A single drive can still be hidden from its context menu."));
+    add_row (state, group, ROW_ITEM, "computer", NULL,
+             peregrine_computer_get_name (), P_ ("This Computer"));
     add_row (state, group, ROW_DRIVE_KIND, "internal", NULL,
              P_ ("Internal Disks"), P_ ("System and other partitions"));
     add_row (state, group, ROW_DRIVE_KIND, "external", NULL,

@@ -5,6 +5,7 @@
 
 peregrine_tests = {
   'test-application-identity': 'displayless',
+  'test-peregrine-computer-directory': 'displayless',
   'test-peregrine-defaults': 'displayless',
   'test-peregrine-empty-trash': 'displayless',
   'test-peregrine-preferences-dialog': 'display',

@@ -25,6 +25,7 @@
 #include "nautilus-trash-monitor.h"
 #include "nautilus-ui-utilities.h"
 #include "nautilus-window-slot.h"
+#include "peregrine/peregrine-computer-directory.h"
 
 #ifdef GDK_WINDOWING_X11
 #include <gdk/x11/gdkx.h>
@@ -952,6 +953,11 @@ get_gicon (ButtonData *button_data)
             return g_themed_icon_new ("folder-remote-symbolic");
         }
 
+        case COMPUTER_BUTTON: /* peregrine: the computer view shows its icon */
+        {
+            return g_themed_icon_new ("computer-symbolic");
+        }
+
         default:
         {
             return NULL;
@@ -1078,7 +1084,8 @@ setup_button_type (ButtonData      *button_data,
         button_data->type = NETWORK_BUTTON;
         button_data->is_root = TRUE;
     }
-    else if (nautilus_is_root_for_scheme (location, SCHEME_COMPUTER))
+    else if (nautilus_is_root_for_scheme (location, SCHEME_COMPUTER) ||
+             nautilus_is_root_for_scheme (location, PEREGRINE_SCHEME_COMPUTER_VIEW) /* peregrine: computer view */)
     {
         button_data->type = COMPUTER_BUTTON;
         button_data->is_root = TRUE;

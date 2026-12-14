@@ -13,6 +13,8 @@ peregrine_resources = gnome.compile_resources(
 )
 
 peregrine_sources = files(
+  'peregrine-computer-directory.c',
+  'peregrine-computer-directory.h',
   'peregrine-file-operations.c',
   'peregrine-file-operations.h',
   'peregrine-preferences.c',

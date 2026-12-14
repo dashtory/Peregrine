@@ -9,6 +9,7 @@
 #include <config.h>
 
 #include "peregrine.h"
+#include "peregrine-computer-directory.h"
 
 #include <gtk/gtk.h>
 
@@ -42,6 +43,10 @@ peregrine_init (void)
 
     peregrine_register_resource ();
     load_css ();
+
+    /* Registers the computer view on the directory provider extension point,
+     * before any window looks a location up. */
+    g_type_ensure (PEREGRINE_TYPE_COMPUTER_DIRECTORY);
 }
 
 /**

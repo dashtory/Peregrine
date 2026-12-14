@@ -73,5 +73,6 @@ PeregrineSidebarDriveKind  peregrine_sidebar_classify_drive       (gboolean     
                                                                    gboolean                  media_removable,
                                                                    gboolean                  external);
 const char                *peregrine_sidebar_drive_kind_to_string (PeregrineSidebarDriveKind kind);
+GPtrArray                 *peregrine_sidebar_get_drives           (void);
 
 G_END_DECLS

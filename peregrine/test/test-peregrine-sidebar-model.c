@@ -12,6 +12,7 @@
 #include <nautilus-file-utilities.h>
 #include <nautilus-scheme.h>
 
+#include "peregrine/peregrine-computer-directory.h"
 #include "peregrine/peregrine-sidebar-model.h"
 
 static void
@@ -142,6 +143,29 @@ test_sections (void)
     test_clear_tmp_dir ();
 }
 
+/* The computer comes first in Locations, under its name. */
+static void
+test_computer_item (void)
+{
+    g_autoptr (NautilusBookmarkList) bookmarks = nautilus_bookmark_list_new ();
+    g_autoptr (PeregrineSidebarModel) model = peregrine_sidebar_model_new (bookmarks);
+    GListModel *items = peregrine_sidebar_model_get_items (model);
+    g_autoptr (PeregrineSidebarItem) computer = NULL;
+    g_autofree char *uri = NULL;
+
+    g_assert_cmpint (find_id (items, "computer"), ==, find_id (items, "header:locations") + 1);
+
+    computer = get_item_by_id (items, "computer");
+    g_assert_cmpint (peregrine_sidebar_item_get_kind (computer), ==, PEREGRINE_SIDEBAR_ITEM_PLACE);
+    g_assert_cmpint (peregrine_sidebar_item_get_section (computer), ==, PEREGRINE_SIDEBAR_SECTION_LOCATIONS);
+    g_assert_cmpint (peregrine_sidebar_item_get_drive_kind (computer), ==, PEREGRINE_SIDEBAR_DRIVE_NONE);
+    g_assert_cmpstr (peregrine_sidebar_item_get_label (computer), ==, g_get_host_name ());
+    uri = g_file_get_uri (peregrine_sidebar_item_get_location (computer));
+    g_assert_cmpstr (uri, ==, PEREGRINE_COMPUTER_VIEW_URI);
+
+    ITER_CONTEXT_WHILE (g_main_context_pending (NULL));
+}
+
 int
 main (int   argc,
       char *argv[])
@@ -152,6 +176,7 @@ main (int   argc,
 
     g_test_add_func ("/peregrine/sidebar-model/classify-drive", test_classify_drive);
     g_test_add_func ("/peregrine/sidebar-model/sections", test_sections);
+    g_test_add_func ("/peregrine/sidebar-model/computer-item", test_computer_item);
 
     return g_test_run ();
 }
