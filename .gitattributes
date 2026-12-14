@@ -9,3 +9,4 @@
 /data/run-uncrustify.sh                     export-ignore
 /data/uncrustify.cfg                        export-ignore
 /build-aux/make_release.sh                  export-ignore
+/data/screenshots                           export-ignore
