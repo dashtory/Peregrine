@@ -334,6 +334,28 @@ placessidebar row.peregrine-spring-blink:drop(active) {
   padding-bottom: 4px;
 }
 
+/* Text sizes in the files and the sidebar, as shares of the system font,
+ * so that the system's text scaling still works: names 13px and the grid's
+ * 12px, section and column titles 11px, with the usual 11pt (14.7px) system
+ * font. Each share is set once on the node that holds the text, so none
+ * multiplies another; libadwaita's caption and title sizes inside stay
+ * shares of these. */
+.nautilus-list-view columnview > listview,
+.nautilus-list-view text.peregrine-inline-rename,
+placessidebar.peregrine-sidebar .navigation-sidebar > row:not(.peregrine-sidebar-header) {
+  font-size: 87%;
+}
+
+.nautilus-grid-view .icon-ui-labels-box,
+.nautilus-grid-view text.peregrine-inline-rename {
+  font-size: 80%;
+}
+
+.nautilus-list-view columnview > header > button > box,
+placessidebar.peregrine-sidebar row.peregrine-sidebar-header label.caption-heading {
+  font-size: 75%;
+}
+
 /* Column headers 28px high. */
 .nautilus-list-view columnview > header > button {
   min-height: 28px;

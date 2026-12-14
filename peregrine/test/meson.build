@@ -29,6 +29,7 @@ peregrine_tests = {
   'test-peregrine-spring': 'display',
   'test-peregrine-terminal': 'displayless',
   'test-peregrine-terminal-view': 'display',
+  'test-peregrine-text-sizes': 'display',
   'test-peregrine-sidebar-model': 'displayless',
   'test-peregrine-tree-drop': 'display',
   'test-peregrine-tree-keys': 'display',
