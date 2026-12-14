@@ -1,14 +1,9 @@
 {
-  "app-id": "org.gnome.Nautilus.Devel",
+  "app-id": "io.github.dashtory.Peregrine",
   "runtime": "org.gnome.Platform",
-  "runtime-version": "master",
+  "runtime-version": "51",
   "sdk": "org.gnome.Sdk",
-  "command": "nautilus",
-  "tags": [
-    "devel",
-    "development",
-    "nightly"
-  ],
+  "command": "peregrine",
   "finish-args": [
     "--device=dri",
     "--share=ipc",
@@ -23,11 +18,11 @@
     "--filesystem=xdg-run/dconf",
     "--filesystem=~/.config/dconf:ro",
     "--talk-name=ca.desrt.dconf",
-    "--talk-name=org.gnome.NautilusPreviewer",
-    "--talk-name=org.gnome.NautilusPreviewer.Devel",
     "--talk-name=org.gnome.DiskUtility",
     "--talk-name=org.gnome.Settings",
     "--talk-name=org.gnome.Console",
+    "--talk-name=org.gnome.Ptyxis",
+    "--talk-name=app.devsuite.Ptyxis",
     "--talk-name=org.gnome.Mutter.ServiceChannel",
     "--env=DCONF_USER_CONFIG_DIR=.config/dconf",
     "--add-policy=Tracker3.dbus:org.freedesktop.Tracker3.Miner.Files=tracker:Audio",
@@ -68,7 +63,7 @@
       "sources": [
         {
           "type": "git",
-          "url": "https://gitlab.gnome.org/GNOME/gexiv2.git",
+          "url": "https://github.com/GNOME/gexiv2.git",
           "tag": "0.16.0"
         }
       ]
@@ -83,12 +78,12 @@
       "config-opts": [
         "-Dfunctional_tests=false",
         "-Dsandbox_tests=false",
-        "-Ddomain_prefix=org.gnome.Nautilus.Devel",
+        "-Ddomain_prefix=io.github.dashtory.Peregrine",
         "-Dextract=true",
         "-Dlandlock=disabled",
         "-Dman=false",
         "-Dminer_fs=true",
-        "-Dminer_fs_cache_location=$XDG_CACHE_HOME/nautilus/miner/files",
+        "-Dminer_fs_cache_location=$XDG_CACHE_HOME/peregrine/miner/files",
         "-Dsystemd_user_services=false",
         "-Dwriteback=false",
         "-Dbattery_detection=none"
@@ -101,7 +96,7 @@
       "sources": [
         {
           "type": "git",
-          "url": "https://gitlab.gnome.org/GNOME/localsearch.git",
+          "url": "https://github.com/GNOME/localsearch.git",
           "branch": "main"
         }
       ]
@@ -121,7 +116,7 @@
       "sources": [
         {
           "type": "git",
-          "url": "https://gitlab.gnome.org/GNOME/gnome-desktop.git"
+          "url": "https://github.com/GNOME/gnome-desktop.git"
         }
       ]
     },
@@ -135,7 +130,7 @@
       "sources": [
         {
           "type": "git",
-          "url": "https://gitlab.gnome.org/GNOME/gnome-autoar.git",
+          "url": "https://github.com/GNOME/gnome-autoar.git",
           "branch": "main"
         }
       ]
@@ -151,15 +146,45 @@
       "sources": [
         {
           "type": "git",
-          "url": "https://gitlab.gnome.org/GNOME/libcloudproviders.git"
+          "url": "https://github.com/GNOME/libcloudproviders.git"
         }
       ]
     },
     {
+      "name": "poppler",
+      "buildsystem": "cmake-ninja",
+      "config-opts": [
+        "-DCMAKE_BUILD_TYPE=Release",
+        "-DENABLE_BOOST=OFF",
+        "-DENABLE_CPP=OFF",
+        "-DENABLE_GOBJECT_INTROSPECTION=OFF",
+        "-DENABLE_GPGME=OFF",
+        "-DENABLE_LIBCURL=OFF",
+        "-DENABLE_NSS3=OFF",
+        "-DENABLE_QT5=OFF",
+        "-DENABLE_QT6=OFF",
+        "-DENABLE_UTILS=OFF",
+        "-DBUILD_CPP_TESTS=OFF",
+        "-DBUILD_GTK_TESTS=OFF",
+        "-DBUILD_MANUAL_TESTS=OFF"
+      ],
+      "cleanup": [
+        "/include",
+        "/lib/pkgconfig"
+      ],
+      "sources": [
+        {
+          "type": "archive",
+          "url": "https://poppler.freedesktop.org/poppler-26.12.0.tar.xz",
+          "sha256": "1c15f3b4ce790e30bc3c4d32d98efb068a4d48701820ea377d257ced083be024"
+        }
+      ]
+    },
+    {
+      "name": "peregrine",
       "buildsystem": "meson",
-      "run-tests": true,
       "builddir": true,
-      "name": "nautilus",
+      "run-tests": true,
       "build-options": {
         "test-args": [
           "--device=dri",
@@ -174,18 +199,21 @@
         ]
       },
       "config-opts": [
-        "-Dprofile=Devel",
         "-Dtests=all"
       ],
       "sources": [
         {
-          "type": "git",
-          "url": "https://gitlab.gnome.org/GNOME/nautilus.git",
-          "branch": "main"
+          "type": "dir",
+          "path": "../..",
+          "skip": [
+            "_build",
+            "_flatpak",
+            ".flatpak-builder"
+          ]
         },
         {
           "type": "git",
-          "url": "https://gitlab.gnome.org/GNOME/libgxdp.git",
+          "url": "https://github.com/GNOME/libgxdp.git",
           "branch": "main",
           "dest": "subprojects/libgxdp"
         }
