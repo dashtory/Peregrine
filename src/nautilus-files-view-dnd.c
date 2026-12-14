@@ -150,21 +150,36 @@ nautilus_files_view_drop_proxy_received_uris (NautilusFilesView *view,
                                               GdkDragAction      action)
 {
     g_autofree char *container_uri = NULL;
-    g_autoptr (GFile) source_location = g_file_new_for_uri (source_uri_list->data);
-    g_autoptr (GFile) target_location = g_file_new_for_uri (target_uri);
+    g_autoptr (GFile) target_location = NULL;
 
     if (target_uri == NULL)
     {
         container_uri = nautilus_files_view_get_backing_uri (view);
         g_assert (container_uri != NULL);
     }
-    if (g_file_has_parent (source_location, target_location) &&
-        action & GDK_ACTION_MOVE)
+    target_location = g_file_new_for_uri (target_uri != NULL ? target_uri : container_uri);
+
+    if (action & GDK_ACTION_MOVE)
     {
-        /* By default dragging to the same directory is allowed so that
-         * users can duplicate a file using the CTRL modifier key.  Prevent
-         * an accidental MOVE, by rejecting what would be an error anyways. */
-        return;
+        gboolean all_in_target = TRUE;
+
+        for (const GList *l = source_uri_list; l != NULL && all_in_target; l = l->next)
+        {
+            g_autoptr (GFile) source_location = g_file_new_for_uri (l->data);
+
+            all_in_target = g_file_has_parent (source_location, target_location);
+        }
+
+        if (all_in_target)
+        {
+            /* By default dragging to the same directory is allowed so that
+             * users can duplicate a file using the CTRL modifier key. Prevent
+             * an accidental MOVE, by rejecting what would be an error anyways.
+             * Items dragged from several folders (e.g. across tree levels)
+             * which are partly in the target are handled by the operation,
+             * which leaves those in place and moves the rest. */
+            return;
+        }
     }
 
     if ((action != GDK_ACTION_COPY) &&

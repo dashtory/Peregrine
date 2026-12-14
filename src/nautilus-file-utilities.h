@@ -125,6 +125,9 @@ gboolean is_external_volume (GVolume *volume);
 GList *
 nautilus_location_list_from_file_list (GList *files);
 
+GList *
+nautilus_location_list_remove_nested (const GList *locations);
+
 gboolean nautilus_location_is_autofs_mountpoint (GFile *location);
 
 gboolean

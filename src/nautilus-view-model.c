@@ -538,6 +538,95 @@ nautilus_view_model_get_item_for_file (NautilusViewModel *self,
     return g_hash_table_lookup (self->map_files_to_model, file);
 }
 
+/* Drop the map entry of @file only if it still points to @item. The file may
+ * have been re-added (e.g. moved to another loaded directory) under a new item
+ * in the meantime, which must be kept. */
+static void
+forget_item (NautilusViewModel *self,
+             NautilusFile      *file,
+             NautilusViewItem  *item)
+{
+    if (g_hash_table_lookup (self->map_files_to_model, file) == item)
+    {
+        g_hash_table_remove (self->map_files_to_model, file);
+    }
+}
+
+/* Forget everything known about the contents of @directory: its children
+ * store and, recursively, the map entries of the items in it. The items are
+ * owned by the store, so leaving them in the map would leave dangling
+ * pointers behind once the store is freed. */
+static void
+forget_directory_contents (NautilusViewModel *self,
+                           NautilusFile      *directory)
+{
+    GListModel *children = g_hash_table_lookup (self->directory_reverse_map, directory);
+
+    if (children == NULL)
+    {
+        return;
+    }
+
+    /* Keep the store alive while recursing, as removing it from the reverse
+     * map drops the reference owned by the map. */
+    g_object_ref (children);
+    g_hash_table_remove (self->directory_reverse_map, directory);
+
+    for (guint i = 0; i < g_list_model_get_n_items (children); i++)
+    {
+        g_autoptr (NautilusViewItem) child = g_list_model_get_item (children, i);
+        NautilusFile *child_file = nautilus_view_item_get_file (child);
+
+        forget_item (self, child_file, child);
+        if (child_file != directory)
+        {
+            forget_directory_contents (self, child_file);
+        }
+    }
+
+    g_object_unref (children);
+}
+
+static gboolean
+remove_item_from_store (GListStore       *store,
+                        NautilusViewItem *item)
+{
+    guint position;
+
+    if (g_list_store_find (store, item, &position))
+    {
+        g_list_store_remove (store, position);
+        return TRUE;
+    }
+
+    return FALSE;
+}
+
+/* Remove @item from whatever store it is in. Used only as a safety net, when
+ * the directory the item lives in is not known, so a linear search is fine. */
+static void
+remove_item_from_any_store (NautilusViewModel *self,
+                            NautilusViewItem  *item)
+{
+    GListStore *root_store = G_LIST_STORE (gtk_filter_list_model_get_model (self->root_filter_model));
+    GHashTableIter iter;
+    gpointer store;
+
+    if (remove_item_from_store (root_store, item))
+    {
+        return;
+    }
+
+    g_hash_table_iter_init (&iter, self->directory_reverse_map);
+    while (g_hash_table_iter_next (&iter, NULL, &store))
+    {
+        if (remove_item_from_store (G_LIST_STORE (store), item))
+        {
+            return;
+        }
+    }
+}
+
 void
 nautilus_view_model_remove_items (NautilusViewModel *self,
                                   GHashTable        *items,
@@ -566,10 +655,12 @@ nautilus_view_model_remove_items (NautilusViewModel *self,
             continue;
         }
 
-        g_hash_table_remove (self->map_files_to_model, file);
-        if (nautilus_file_is_directory (file))
+        forget_item (self, file, item);
+        if (g_hash_table_lookup (self->map_files_to_model, file) == NULL)
         {
-            g_hash_table_remove (self->directory_reverse_map, file);
+            /* Only forget the contents if no other item represents this
+             * directory now; otherwise they are shared with it. */
+            forget_directory_contents (self, file);
         }
 
         /* The previous item is contiguous, keep growing the range. */
@@ -628,8 +719,20 @@ nautilus_view_model_add_items (NautilusViewModel *self,
     {
         g_autoptr (NautilusFile) parent = NULL;
         NautilusViewItem *item = NAUTILUS_VIEW_ITEM (g_ptr_array_index (sorted_items, i));
+        NautilusFile *file = nautilus_view_item_get_file (item);
+        NautilusViewItem *existing_item = g_hash_table_lookup (self->map_files_to_model, file);
 
-        parent = nautilus_file_get_parent (nautilus_view_item_get_file (item));
+        if (existing_item != NULL && existing_item != item)
+        {
+            /* There must be only one item per file. If the file is already
+             * shown somewhere else (e.g. it was moved between two loaded
+             * directories and the removal from the old one hasn't been
+             * processed), drop the old item instead of leaving a stale row. */
+            remove_item_from_any_store (self, existing_item);
+            g_hash_table_remove (self->map_files_to_model, file);
+        }
+
+        parent = nautilus_file_get_parent (file);
 
         if (previous_parent != NULL && previous_parent != parent)
         {
@@ -693,29 +796,12 @@ nautilus_view_model_replace_all_items (NautilusViewModel *self,
 
 void
 nautilus_view_model_clear_subdirectory (NautilusViewModel *self,
-                                        NautilusViewItem  *item)
+                                        NautilusFile      *directory_file)
 {
-    NautilusFile *file;
-    GListModel *children;
-    guint n_children = 0;
-
     g_return_if_fail (NAUTILUS_IS_VIEW_MODEL (self));
-    g_return_if_fail (NAUTILUS_IS_VIEW_ITEM (item));
+    g_return_if_fail (NAUTILUS_IS_FILE (directory_file));
 
-    file = nautilus_view_item_get_file (item);
-    children = G_LIST_MODEL (g_hash_table_lookup (self->directory_reverse_map, file));
-    n_children = (children != NULL) ? g_list_model_get_n_items (children) : 0;
-    for (guint i = 0; i < n_children; i++)
-    {
-        g_autoptr (NautilusViewItem) child = g_list_model_get_item (children, i);
-
-        if (nautilus_file_is_directory (nautilus_view_item_get_file (child)))
-        {
-            /* Clear recursively */
-            nautilus_view_model_clear_subdirectory (self, child);
-        }
-    }
-    g_hash_table_remove (self->directory_reverse_map, file);
+    forget_directory_contents (self, directory_file);
 }
 
 static inline void
@@ -741,6 +827,88 @@ nautilus_view_model_expand_as_a_tree (NautilusViewModel *self,
     }
 
     self->expand_as_a_tree = expand_as_a_tree;
+}
+
+static gboolean
+has_selected_ancestor (GtkTreeListRow *row,
+                       GHashTable     *selected_files)
+{
+    g_autoptr (GtkTreeListRow) parent = gtk_tree_list_row_get_parent (row);
+
+    while (parent != NULL)
+    {
+        g_autoptr (NautilusViewItem) item = gtk_tree_list_row_get_item (parent);
+
+        if (g_hash_table_contains (selected_files, nautilus_view_item_get_file (item)))
+        {
+            return TRUE;
+        }
+
+        GtkTreeListRow *grandparent = gtk_tree_list_row_get_parent (parent);
+        g_object_unref (parent);
+        parent = grandparent;
+    }
+
+    return FALSE;
+}
+
+/**
+ * nautilus_view_model_get_selected_files:
+ * @skip_descendants: whether to leave out the files which have an ancestor
+ *   folder which is selected too, as is needed for file transfers: the folder
+ *   already includes them.
+ *
+ * Returns: (transfer full): the selected files, in view order.
+ */
+NautilusFileList *
+nautilus_view_model_get_selected_files (NautilusViewModel *self,
+                                        gboolean           skip_descendants)
+{
+    g_autoptr (GtkBitset) selection = NULL;
+    g_autoptr (GHashTable) selected_files = NULL;
+    GListModel *model = G_LIST_MODEL (self->sort_model);
+    NautilusFileList *result = NULL;
+    GtkBitsetIter iter;
+    guint i;
+
+    g_return_val_if_fail (NAUTILUS_IS_VIEW_MODEL (self), NULL);
+
+    selection = gtk_selection_model_get_selection (self->selection_model);
+
+    if (skip_descendants)
+    {
+        /* Positions in the selection don't match positions in the underlying
+         * tree model once sorted, so compare the files of the rows instead. */
+        selected_files = g_hash_table_new (NULL, NULL);
+
+        for (gboolean valid = gtk_bitset_iter_init_first (&iter, selection, &i);
+             valid;
+             valid = gtk_bitset_iter_next (&iter, &i))
+        {
+            g_autoptr (GtkTreeListRow) row = g_list_model_get_item (model, i);
+            g_autoptr (NautilusViewItem) item = gtk_tree_list_row_get_item (row);
+
+            g_hash_table_add (selected_files, nautilus_view_item_get_file (item));
+        }
+    }
+
+    for (gboolean valid = gtk_bitset_iter_init_last (&iter, selection, &i);
+         valid;
+         valid = gtk_bitset_iter_previous (&iter, &i))
+    {
+        g_autoptr (GtkTreeListRow) row = g_list_model_get_item (model, i);
+        g_autoptr (NautilusViewItem) item = NULL;
+
+        if (skip_descendants && has_selected_ancestor (row, selected_files))
+        {
+            continue;
+        }
+
+        item = gtk_tree_list_row_get_item (row);
+        result = g_list_prepend (result, g_object_ref (nautilus_view_item_get_file (item)));
+    }
+
+    return result;
 }
 
 void

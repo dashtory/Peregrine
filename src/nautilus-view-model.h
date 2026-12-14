@@ -45,7 +45,9 @@ void nautilus_view_model_add_items (NautilusViewModel *self,
 void nautilus_view_model_replace_all_items (NautilusViewModel *self,
                                             GPtrArray         *items);
 void nautilus_view_model_clear_subdirectory (NautilusViewModel *self,
-                                             NautilusViewItem  *item);
+                                             NautilusFile      *directory_file);
+NautilusFileList * nautilus_view_model_get_selected_files (NautilusViewModel *self,
+                                                           gboolean           skip_descendants);
 void nautilus_view_model_expand_as_a_tree (NautilusViewModel *self,
                                            gboolean           expand_as_a_tree);
 void nautilus_view_model_set_cut_files (NautilusViewModel *self,

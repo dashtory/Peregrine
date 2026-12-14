@@ -402,14 +402,11 @@ on_item_drag_prepare (GtkDragSource *source,
     }
 
     NautilusListBasePrivate *priv = nautilus_list_base_get_instance_private (self);
-    g_autoptr (GtkBitset) selection = NULL;
     g_autolist (NautilusFile) selected_files = NULL;
     g_autoslist (GFile) file_list = NULL;
     g_autoptr (GdkPaintable) paintable = NULL;
     GdkDragAction actions;
     gint scale_factor;
-    GtkBitsetIter iter;
-    guint i;
 
     if (priv->dnd_disabled)
     {
@@ -419,21 +416,19 @@ on_item_drag_prepare (GtkDragSource *source,
     /* Anticipate selection, if necessary, for dragging the clicked item. */
     select_single_item_if_not_selected (self, cell);
 
-    selection = gtk_selection_model_get_selection (GTK_SELECTION_MODEL (priv->model));
-    g_return_val_if_fail (!gtk_bitset_is_empty (selection), NULL);
+    /* Files inside a selected folder (in tree mode) are left out: the folder
+     * already includes them, so transferring them too would fail or duplicate
+     * them. */
+    selected_files = nautilus_view_model_get_selected_files (priv->model, TRUE);
+    g_return_val_if_fail (selected_files != NULL, NULL);
 
     gtk_gesture_set_state (GTK_GESTURE (source), GTK_EVENT_SEQUENCE_CLAIMED);
 
     actions = GDK_ACTION_ALL | GDK_ACTION_ASK;
 
-    for (gtk_bitset_iter_init_last (&iter, selection, &i);
-         gtk_bitset_iter_is_valid (&iter);
-         gtk_bitset_iter_previous (&iter, &i))
+    for (GList *l = g_list_last (selected_files); l != NULL; l = l->prev)
     {
-        g_autoptr (NautilusViewItem) item = get_view_item (G_LIST_MODEL (priv->model), i);
-        NautilusFile *file = nautilus_view_item_get_file (item);
-
-        selected_files = g_list_prepend (selected_files, g_object_ref (file));
+        NautilusFile *file = l->data;
 
         /* Convert to GTK_TYPE_FILE_LIST, which is assumed to be a GSList<GFile>. */
         file_list = g_slist_prepend (file_list, nautilus_file_get_activation_location (file));

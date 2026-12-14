@@ -15,7 +15,9 @@
 #include <glib/gi18n.h>
 
 #include "nautilus-file-operations.h"
+#include "nautilus-file-operations-dbus-data.h"
 #include "nautilus-file.h"
+#include "nautilus-file-utilities.h"
 #include "nautilus-scheme.h"
 #include "nautilus-tag-manager.h"
 
@@ -427,6 +429,64 @@ ext_get_first_target_short_name (NautilusFileUndoInfoExt *self)
     return file_name;
 }
 
+/* Calls @func for each origin/target pair of the top level items, leaving out
+ * the items inside them, which recursive transfers record too. */
+static void
+ext_foreach_top_level_pair (NautilusFileUndoInfoExt *self,
+                            GFunc                    func,
+                            gpointer                 user_data)
+{
+    g_autolist (GFile) top_level = nautilus_location_list_remove_nested (g_queue_peek_head_link (self->destinations));
+    g_autoptr (GHashTable) top_level_set = g_hash_table_new (g_file_hash, (GEqualFunc) g_file_equal);
+
+    for (GList *l = top_level; l != NULL; l = l->next)
+    {
+        g_hash_table_add (top_level_set, l->data);
+    }
+
+    for (GList *source = g_queue_peek_head_link (self->sources),
+         *destination = g_queue_peek_head_link (self->destinations);
+         source != NULL && destination != NULL;
+         source = source->next, destination = destination->next)
+    {
+        /* Each top level item is handled once. */
+        if (g_hash_table_steal (top_level_set, destination->data))
+        {
+            GFile *pair[2] = { source->data, destination->data };
+
+            func (pair, user_data);
+        }
+    }
+}
+
+static void
+check_source_dir (gpointer pair,
+                  gpointer user_data)
+{
+    GFile *source = ((GFile **) pair)[0];
+    gpointer *data = user_data;
+    NautilusFileUndoInfoExt *self = data[0];
+    gboolean *several_source_dirs = data[1];
+
+    if (!g_file_has_parent (source, self->src_dir))
+    {
+        *several_source_dirs = TRUE;
+    }
+}
+
+/* Whether the items didn't all come from src_dir, e.g. because they were
+ * selected across several levels of a tree. */
+static gboolean
+ext_has_several_source_dirs (NautilusFileUndoInfoExt *self)
+{
+    gboolean several_source_dirs = FALSE;
+    gpointer data[2] = { self, &several_source_dirs };
+
+    ext_foreach_top_level_pair (self, check_source_dir, data);
+
+    return several_source_dirs;
+}
+
 static void
 ext_strings_func (NautilusFileUndoInfo  *info,
                   gchar                **undo_label,
@@ -450,9 +510,18 @@ ext_strings_func (NautilusFileUndoInfo  *info,
     {
         if (count > 1)
         {
-            *undo_description = g_strdup_printf (ngettext ("Move %d item back to “%s”",
-                                                           "Move %d items back to “%s”", count),
-                                                 count, source);
+            if (ext_has_several_source_dirs (self))
+            {
+                *undo_description = g_strdup_printf (ngettext ("Move %d item back to its original location",
+                                                               "Move %d items back to their original locations", count),
+                                                     count);
+            }
+            else
+            {
+                *undo_description = g_strdup_printf (ngettext ("Move %d item back to “%s”",
+                                                               "Move %d items back to “%s”", count),
+                                                     count, source);
+            }
             *redo_description = g_strdup_printf (ngettext ("Move %d item to “%s”",
                                                            "Move %d items to “%s”", count),
                                                  count, destination);
@@ -669,17 +738,154 @@ ext_restore_undo_func (NautilusFileUndoInfoExt        *self,
 }
 
 
+typedef struct
+{
+    GFile *directory;
+    GList *files;
+} MoveBackGroup;
+
+static void
+move_back_group_free (MoveBackGroup *group)
+{
+    g_object_unref (group->directory);
+    g_list_free_full (group->files, g_object_unref);
+    g_free (group);
+}
+
+/* Moving back items which came from several folders takes one move operation
+ * per folder. They are run one after the other, completing the undo once at
+ * the end. */
+typedef struct
+{
+    NautilusFileUndoInfoExt *self;
+    GtkWindow *parent_window;
+    NautilusFileOperationsDBusData *dbus_data;
+    GList *groups;
+} MoveBackData;
+
+static void
+move_back_data_free (MoveBackData *data)
+{
+    g_object_unref (data->self);
+    g_clear_weak_pointer (&data->parent_window);
+    g_clear_pointer (&data->dbus_data, nautilus_file_operations_dbus_data_unref);
+    g_list_free_full (data->groups, (GDestroyNotify) move_back_group_free);
+    g_free (data);
+}
+
+static void move_back_next_group (MoveBackData *data);
+
+static void
+move_back_group_done (GHashTable *debuting_uris,
+                      gboolean    success,
+                      gpointer    user_data)
+{
+    MoveBackData *data = user_data;
+
+    if (!success || data->groups == NULL)
+    {
+        file_undo_info_complete_apply (NAUTILUS_FILE_UNDO_INFO (data->self), success, FALSE);
+        move_back_data_free (data);
+        return;
+    }
+
+    move_back_next_group (data);
+}
+
+static void
+move_back_next_group (MoveBackData *data)
+{
+    MoveBackGroup *group = data->groups->data;
+
+    data->groups = g_list_delete_link (data->groups, data->groups);
+
+    nautilus_file_operations_move_async (group->files,
+                                         group->directory,
+                                         data->parent_window,
+                                         data->dbus_data,
+                                         move_back_group_done,
+                                         data);
+
+    move_back_group_free (group);
+}
+
+static void
+add_to_move_back_group (gpointer pair,
+                        gpointer user_data)
+{
+    GFile *source = ((GFile **) pair)[0];
+    GFile *destination = ((GFile **) pair)[1];
+    gpointer *data = user_data;
+    GHashTable *groups_by_directory = data[0];
+    GList **groups = data[1];
+    g_autoptr (GFile) directory = g_file_get_parent (source);
+    MoveBackGroup *group;
+
+    if (directory == NULL)
+    {
+        return;
+    }
+
+    group = g_hash_table_lookup (groups_by_directory, directory);
+    if (group == NULL)
+    {
+        group = g_new0 (MoveBackGroup, 1);
+        group->directory = g_object_ref (directory);
+        g_hash_table_insert (groups_by_directory, group->directory, group);
+        *groups = g_list_prepend (*groups, group);
+    }
+
+    group->files = g_list_prepend (group->files, g_object_ref (destination));
+}
+
 static void
 ext_move_undo_func (NautilusFileUndoInfoExt        *self,
                     GtkWindow                      *parent_window,
                     NautilusFileOperationsDBusData *dbus_data)
 {
-    nautilus_file_operations_move_async (g_queue_peek_head_link (self->destinations),
-                                         self->src_dir,
-                                         parent_window,
-                                         dbus_data,
-                                         file_undo_info_transfer_callback,
-                                         self);
+    g_autoptr (GHashTable) groups_by_directory = NULL;
+    MoveBackData *data;
+    GList *groups = NULL;
+
+    if (!ext_has_several_source_dirs (self))
+    {
+        nautilus_file_operations_move_async (g_queue_peek_head_link (self->destinations),
+                                             self->src_dir,
+                                             parent_window,
+                                             dbus_data,
+                                             file_undo_info_transfer_callback,
+                                             self);
+        return;
+    }
+
+    /* Group the items by their original folder, keeping their order. */
+    groups_by_directory = g_hash_table_new (g_file_hash, (GEqualFunc) g_file_equal);
+    {
+        gpointer group_data[2] = { groups_by_directory, &groups };
+
+        ext_foreach_top_level_pair (self, add_to_move_back_group, group_data);
+    }
+
+    if (groups == NULL)
+    {
+        file_undo_info_complete_apply (NAUTILUS_FILE_UNDO_INFO (self), TRUE, FALSE);
+        return;
+    }
+
+    for (GList *l = groups; l != NULL; l = l->next)
+    {
+        MoveBackGroup *group = l->data;
+
+        group->files = g_list_reverse (group->files);
+    }
+
+    data = g_new0 (MoveBackData, 1);
+    data->self = g_object_ref (self);
+    g_set_weak_pointer (&data->parent_window, parent_window);
+    data->dbus_data = dbus_data != NULL ? nautilus_file_operations_dbus_data_ref (dbus_data) : NULL;
+    data->groups = g_list_reverse (groups);
+
+    move_back_next_group (data);
 }
 
 static void

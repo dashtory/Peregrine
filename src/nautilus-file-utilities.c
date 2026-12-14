@@ -515,6 +515,66 @@ nautilus_location_list_from_file_list (GList *files)
     return g_list_reverse (locations);
 }
 
+/**
+ * nautilus_location_list_remove_nested:
+ * @locations: (element-type GFile): a list of locations
+ *
+ * Filters out the locations which are already included in the list, either
+ * because they are repeated or because one of their ancestors is in the list
+ * too. This is what a file operation needs to act on a selection made across
+ * several levels of a tree: e.g. for "A" and "A/b", only "A" must be
+ * copied, moved or deleted, as it already includes "A/b".
+ *
+ * Returns: (transfer full) (element-type GFile): a new list, in the same order
+ *   as @locations, of the remaining locations.
+ */
+GList *
+nautilus_location_list_remove_nested (const GList *locations)
+{
+    g_autoptr (GHashTable) all_locations = g_hash_table_new (g_file_hash, (GEqualFunc) g_file_equal);
+    g_autoptr (GHashTable) kept_locations = g_hash_table_new (g_file_hash, (GEqualFunc) g_file_equal);
+    GList *result = NULL;
+
+    for (const GList *l = locations; l != NULL; l = l->next)
+    {
+        g_hash_table_add (all_locations, l->data);
+    }
+
+    for (const GList *l = locations; l != NULL; l = l->next)
+    {
+        GFile *location = l->data;
+        gboolean is_nested = FALSE;
+
+        /* Repeated: keep only the first occurrence. */
+        if (g_hash_table_contains (kept_locations, location))
+        {
+            continue;
+        }
+
+        /* Walking up the ancestors is linear in the depth, unlike comparing
+         * every pair of locations, which matters for big selections. */
+        g_autoptr (GFile) ancestor = g_file_get_parent (location);
+        while (ancestor != NULL && !is_nested)
+        {
+            GFile *next;
+
+            is_nested = g_hash_table_contains (all_locations, ancestor);
+
+            next = g_file_get_parent (ancestor);
+            g_object_unref (ancestor);
+            ancestor = next;
+        }
+
+        if (!is_nested)
+        {
+            g_hash_table_add (kept_locations, location);
+            result = g_list_prepend (result, g_object_ref (location));
+        }
+    }
+
+    return g_list_reverse (result);
+}
+
 typedef struct
 {
     GHashTable *original_dirs_hash;

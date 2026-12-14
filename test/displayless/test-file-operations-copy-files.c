@@ -947,6 +947,231 @@ test_copy_hierarchy_error_into_subdir (void)
     test_clear_tmp_dir ();
 }
 
+static guint
+count_children (GFile *directory)
+{
+    g_autoptr (GFileEnumerator) enumerator = g_file_enumerate_children (directory,
+                                                                        G_FILE_ATTRIBUTE_STANDARD_NAME,
+                                                                        G_FILE_QUERY_INFO_NONE,
+                                                                        NULL, NULL);
+    guint count = 0;
+
+    g_assert_nonnull (enumerator);
+    for (GFileInfo *info = g_file_enumerator_next_file (enumerator, NULL, NULL);
+         info != NULL;
+         info = g_file_enumerator_next_file (enumerator, NULL, NULL))
+    {
+        count++;
+        g_object_unref (info);
+    }
+
+    return count;
+}
+
+static void
+run_copy_nested_selection (gboolean ancestor_first)
+{
+    const GStrv source_hierarchy = (char *[])
+    {
+        "copy_first_dir/",
+        "copy_first_dir/copy_first_child/",
+        "copy_first_dir/copy_first_child/copy_second_child",
+        "copy_second_dir/",
+        NULL
+    };
+    const GStrv after_copy_hierarchy = (char *[])
+    {
+        "copy_second_dir/copy_first_dir/",
+        "copy_second_dir/copy_first_dir/copy_first_child/",
+        "copy_second_dir/copy_first_dir/copy_first_child/copy_second_child",
+        NULL
+    };
+    g_autoptr (GFile) first_dir = g_file_new_build_filename (test_get_tmp_dir (),
+                                                             "copy_first_dir",
+                                                             NULL);
+    g_autoptr (GFile) nested_file = g_file_new_build_filename (test_get_tmp_dir (),
+                                                               "copy_first_dir",
+                                                               "copy_first_child",
+                                                               "copy_second_child",
+                                                               NULL);
+    g_autoptr (GFile) second_dir = g_file_new_build_filename (test_get_tmp_dir (),
+                                                              "copy_second_dir",
+                                                              NULL);
+    g_autolist (GFile) files = NULL;
+    g_auto (CopyTestData) data = { 0 };
+
+    file_hierarchy_create (source_hierarchy, "");
+
+    /* As when selecting a folder and an item inside it in tree mode. */
+    files = g_list_prepend (files, g_object_ref (ancestor_first ? nested_file : first_dir));
+    files = g_list_prepend (files, g_object_ref (ancestor_first ? first_dir : nested_file));
+
+    copy_test_data_init (&data);
+    nautilus_file_operations_copy_async (files,
+                                         second_dir,
+                                         NULL,
+                                         NULL,
+                                         copy_done_callback,
+                                         &data);
+    g_main_loop_run (data.loop);
+
+    g_assert_true (data.success);
+    file_hierarchy_assert_exists (source_hierarchy, "", TRUE);
+    file_hierarchy_assert_exists (after_copy_hierarchy, "", TRUE);
+    /* The nested file is copied only inside the copied folder, not again. */
+    g_assert_cmpuint (count_children (second_dir), ==, 1);
+
+    test_operation_undo ();
+
+    file_hierarchy_assert_exists (source_hierarchy, "", TRUE);
+    file_hierarchy_assert_exists (after_copy_hierarchy, "", FALSE);
+
+    test_clear_tmp_dir ();
+}
+
+static void
+test_copy_nested_selection_ancestor_first (void)
+{
+    run_copy_nested_selection (TRUE);
+}
+
+static void
+test_copy_nested_selection_descendant_first (void)
+{
+    run_copy_nested_selection (FALSE);
+}
+
+static GList *
+uri_list_new_from_hierarchy (const GStrv hier)
+{
+    g_autolist (GFile) files = file_hierarchy_get_files_list (hier, "", FALSE);
+    GList *uris = NULL;
+
+    for (GList *l = files; l != NULL; l = l->next)
+    {
+        uris = g_list_prepend (uris, g_file_get_uri (l->data));
+    }
+
+    return g_list_reverse (uris);
+}
+
+static void
+test_copy_from_several_dirs_into_one_of_them (void)
+{
+    const GStrv source_hierarchy = (char *[])
+    {
+        "copy_first_dir/",
+        "copy_first_dir/copy_first_child",
+        "copy_second_dir/",
+        "copy_second_dir/copy_second_child",
+        NULL
+    };
+    const GStrv selected_items = (char *[])
+    {
+        "copy_first_dir/copy_first_child",
+        "copy_second_dir/copy_second_child",
+        NULL
+    };
+    g_autoptr (GFile) second_dir = g_file_new_build_filename (test_get_tmp_dir (),
+                                                              "copy_second_dir",
+                                                              NULL);
+    g_autoptr (GFile) copied_file = g_file_new_build_filename (test_get_tmp_dir (),
+                                                               "copy_second_dir",
+                                                               "copy_first_child",
+                                                               NULL);
+    g_autoptr (GFile) first_dir_copy = g_file_new_build_filename (test_get_tmp_dir (),
+                                                                  "copy_first_dir",
+                                                                  "copy_second_child",
+                                                                  NULL);
+    g_autoptr (GList) uris = NULL;
+    g_autofree gchar *second_dir_uri = g_file_get_uri (second_dir);
+    g_auto (CopyTestData) data = { 0 };
+
+    file_hierarchy_create (source_hierarchy, "");
+    uris = uri_list_new_from_hierarchy (selected_items);
+
+    /* Not every item is in the target: they must be copied into it, rather
+     * than duplicated each in its own folder. */
+    copy_test_data_init (&data);
+    nautilus_file_operations_copy_move (uris,
+                                        second_dir_uri,
+                                        GDK_ACTION_COPY,
+                                        NULL,
+                                        NULL,
+                                        copy_done_callback,
+                                        &data);
+    g_main_loop_run (data.loop);
+
+    g_assert_true (data.success);
+    file_hierarchy_assert_exists (source_hierarchy, "", TRUE);
+    g_assert_true (g_file_query_exists (copied_file, NULL));
+    g_assert_false (g_file_query_exists (first_dir_copy, NULL));
+    /* The item already in the target got a copy with a new name. */
+    g_assert_cmpuint (count_children (second_dir), ==, 3);
+
+    g_list_foreach (uris, (GFunc) g_free, NULL);
+    test_clear_tmp_dir ();
+}
+
+static void
+test_move_from_several_dirs_into_one_of_them (void)
+{
+    const GStrv source_hierarchy = (char *[])
+    {
+        "copy_first_dir/",
+        "copy_first_dir/copy_first_child",
+        "copy_second_dir/",
+        "copy_second_dir/copy_second_child",
+        NULL
+    };
+    const GStrv selected_items = (char *[])
+    {
+        "copy_first_dir/copy_first_child",
+        "copy_second_dir/copy_second_child",
+        NULL
+    };
+    const GStrv after_move_hierarchy = (char *[])
+    {
+        "copy_first_dir/",
+        "copy_second_dir/",
+        "copy_second_dir/copy_first_child",
+        "copy_second_dir/copy_second_child",
+        NULL
+    };
+    g_autoptr (GFile) first_dir_child = g_file_new_build_filename (test_get_tmp_dir (),
+                                                                   "copy_first_dir",
+                                                                   "copy_first_child",
+                                                                   NULL);
+    g_autoptr (GFile) second_dir = g_file_new_build_filename (test_get_tmp_dir (),
+                                                              "copy_second_dir",
+                                                              NULL);
+    g_autoptr (GList) uris = NULL;
+    g_autofree gchar *second_dir_uri = g_file_get_uri (second_dir);
+    g_auto (CopyTestData) data = { 0 };
+
+    file_hierarchy_create (source_hierarchy, "");
+    uris = uri_list_new_from_hierarchy (selected_items);
+
+    /* The item already in the target stays there, the other one is moved. */
+    copy_test_data_init (&data);
+    nautilus_file_operations_copy_move (uris,
+                                        second_dir_uri,
+                                        GDK_ACTION_MOVE,
+                                        NULL,
+                                        NULL,
+                                        copy_done_callback,
+                                        &data);
+    g_main_loop_run (data.loop);
+
+    g_assert_true (data.success);
+    file_hierarchy_assert_exists (after_move_hierarchy, "", TRUE);
+    g_assert_false (g_file_query_exists (first_dir_child, NULL));
+    g_assert_cmpuint (count_children (second_dir), ==, 2);
+
+    g_list_foreach (uris, (GFunc) g_free, NULL);
+    test_clear_tmp_dir ();
+}
+
 static void
 setup_test_suite (void)
 {
@@ -981,6 +1206,15 @@ setup_test_suite (void)
                      test_copy_hierarchy_error_into_itself);
     g_test_add_func ("/copy/hierarchy/error/into-subdirectory",
                      test_copy_hierarchy_error_into_subdir);
+
+    g_test_add_func ("/copy/hierarchy/nested-selection/ancestor-first",
+                     test_copy_nested_selection_ancestor_first);
+    g_test_add_func ("/copy/hierarchy/nested-selection/descendant-first",
+                     test_copy_nested_selection_descendant_first);
+    g_test_add_func ("/copy/several-source-dirs/into-one-of-them",
+                     test_copy_from_several_dirs_into_one_of_them);
+    g_test_add_func ("/move/several-source-dirs/into-one-of-them",
+                     test_move_from_several_dirs_into_one_of_them);
 
     g_test_add_func ("/duplicate/files/1.0",
                      test_duplicate_files);

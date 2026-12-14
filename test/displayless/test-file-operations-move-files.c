@@ -653,6 +653,139 @@ test_move_dir_into_self_subdir (void)
 }
 
 static void
+run_move_nested_selection (gboolean ancestor_first)
+{
+    const GStrv source_hierarchy = (char *[])
+    {
+        "move_first_dir/",
+        "move_first_dir/move_first_child/",
+        "move_first_dir/move_first_child/move_second_child",
+        "move_second_dir/",
+        NULL
+    };
+    const GStrv after_move_hierarchy = (char *[])
+    {
+        "move_second_dir/move_first_dir/",
+        "move_second_dir/move_first_dir/move_first_child/",
+        "move_second_dir/move_first_dir/move_first_child/move_second_child",
+        NULL
+    };
+    g_autoptr (GFile) first_dir = g_file_new_build_filename (test_get_tmp_dir (),
+                                                             "move_first_dir",
+                                                             NULL);
+    g_autoptr (GFile) nested_file = g_file_new_build_filename (test_get_tmp_dir (),
+                                                               "move_first_dir",
+                                                               "move_first_child",
+                                                               "move_second_child",
+                                                               NULL);
+    g_autoptr (GFile) second_dir = g_file_new_build_filename (test_get_tmp_dir (),
+                                                              "move_second_dir",
+                                                              NULL);
+    g_autoptr (GFile) wrongly_moved_file = g_file_new_build_filename (test_get_tmp_dir (),
+                                                                      "move_second_dir",
+                                                                      "move_second_child",
+                                                                      NULL);
+    g_autolist (GFile) files = NULL;
+
+    file_hierarchy_create (source_hierarchy, "");
+
+    /* As when selecting a folder and an item inside it in tree mode. */
+    files = g_list_prepend (files, g_object_ref (ancestor_first ? nested_file : first_dir));
+    files = g_list_prepend (files, g_object_ref (ancestor_first ? first_dir : nested_file));
+
+    nautilus_file_operations_move_sync (files, second_dir);
+
+    /* The folder is moved as a whole, its contents staying inside of it. */
+    file_hierarchy_assert_exists (after_move_hierarchy, "", TRUE);
+    g_assert_false (g_file_query_exists (first_dir, NULL));
+    g_assert_false (g_file_query_exists (wrongly_moved_file, NULL));
+
+    test_operation_undo ();
+
+    file_hierarchy_assert_exists (source_hierarchy, "", TRUE);
+    file_hierarchy_assert_exists (after_move_hierarchy, "", FALSE);
+
+    test_clear_tmp_dir ();
+}
+
+static void
+test_move_nested_selection_ancestor_first (void)
+{
+    run_move_nested_selection (TRUE);
+}
+
+static void
+test_move_nested_selection_descendant_first (void)
+{
+    run_move_nested_selection (FALSE);
+}
+
+static void
+test_move_from_several_dirs (void)
+{
+    const GStrv source_hierarchy = (char *[])
+    {
+        "move_first_dir/",
+        "move_first_dir/move_first_child",
+        "move_first_dir/move_inner_dir/",
+        "move_first_dir/move_inner_dir/move_second_child",
+        "move_third_child",
+        "move_target_dir/",
+        NULL
+    };
+    const GStrv after_move_hierarchy = (char *[])
+    {
+        "move_first_dir/",
+        "move_first_dir/move_inner_dir/",
+        "move_target_dir/move_first_child",
+        "move_target_dir/move_second_child",
+        "move_target_dir/move_third_child",
+        NULL
+    };
+    const GStrv moved_items = (char *[])
+    {
+        "move_first_dir/move_first_child",
+        "move_first_dir/move_inner_dir/move_second_child",
+        "move_third_child",
+        NULL
+    };
+    const GStrv items_in_target = (char *[])
+    {
+        "move_target_dir/move_first_child",
+        "move_target_dir/move_second_child",
+        "move_target_dir/move_third_child",
+        NULL
+    };
+    g_autoptr (GFile) target_dir = g_file_new_build_filename (test_get_tmp_dir (),
+                                                              "move_target_dir",
+                                                              NULL);
+    g_autolist (GFile) files = NULL;
+
+    file_hierarchy_create (source_hierarchy, "");
+
+    /* As when selecting items in several levels of a tree. */
+    files = file_hierarchy_get_files_list (moved_items, "", FALSE);
+
+    nautilus_file_operations_move_sync (files, target_dir);
+
+    file_hierarchy_assert_exists (after_move_hierarchy, "", TRUE);
+    file_hierarchy_assert_exists (moved_items, "", FALSE);
+
+    /* Every item goes back to its own original folder. */
+    test_operation_undo ();
+
+    file_hierarchy_assert_exists (source_hierarchy, "", TRUE);
+    file_hierarchy_assert_exists (items_in_target, "", FALSE);
+
+    test_operation_redo ();
+
+    file_hierarchy_assert_exists (after_move_hierarchy, "", TRUE);
+    file_hierarchy_assert_exists (moved_items, "", FALSE);
+
+    test_clear_tmp_dir ();
+}
+
+static void
 setup_test_suite (void)
 {
     g_test_add_func ("/test-move-one-file/1.0",
@@ -681,6 +814,13 @@ setup_test_suite (void)
                      test_move_third_hierarchy);
     g_test_add_func ("/test-move-hierarchy/1.4",
                      test_move_fourth_hierarchy);
+
+    g_test_add_func ("/test-move-hierarchy/nested-selection/ancestor-first",
+                     test_move_nested_selection_ancestor_first);
+    g_test_add_func ("/test-move-hierarchy/nested-selection/descendant-first",
+                     test_move_nested_selection_descendant_first);
+    g_test_add_func ("/test-move-hierarchy/several-source-dirs",
+                     test_move_from_several_dirs);
 
     g_test_add_func ("/test-move-hierarchy/error/into-itself",
                      test_move_dir_into_itself);

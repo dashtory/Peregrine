@@ -8,6 +8,7 @@
 #include <test-utilities.h>
 
 #include <nautilus-application.h>
+#include <nautilus-directory.h>
 #include <nautilus-enums.h>
 #include <nautilus-file.h>
 #include <nautilus-file-operations.h>
@@ -20,6 +21,7 @@
 #include <nautilus-query.h>
 #include <nautilus-tag-manager.h>
 #include <nautilus-view-info.h>
+#include <nautilus-view-item.h>
 #include <nautilus-view-model.h>
 #include <nautilus-window-slot.h>
 
@@ -1209,6 +1211,220 @@ test_add_files (void)
     test_clear_tmp_dir ();
 }
 
+/* Count the rows showing @file in the whole tree, and get the file of the
+ * parent row of the last one (NULL for the top level). */
+static guint
+count_rows_for_file (NautilusViewModel  *model,
+                     NautilusFile       *file,
+                     NautilusFile      **parent_file_out)
+{
+    guint count = 0;
+
+    for (guint i = 0; i < g_list_model_get_n_items (G_LIST_MODEL (model)); i++)
+    {
+        g_autoptr (GtkTreeListRow) row = g_list_model_get_item (G_LIST_MODEL (model), i);
+        g_autoptr (NautilusViewItem) item = gtk_tree_list_row_get_item (row);
+
+        if (nautilus_view_item_get_file (item) == file)
+        {
+            g_autoptr (GtkTreeListRow) parent_row = gtk_tree_list_row_get_parent (row);
+
+            count++;
+            if (parent_file_out != NULL)
+            {
+                *parent_file_out = NULL;
+                if (parent_row != NULL)
+                {
+                    g_autoptr (NautilusViewItem) parent_item = gtk_tree_list_row_get_item (parent_row);
+
+                    *parent_file_out = nautilus_view_item_get_file (parent_item);
+                }
+            }
+        }
+    }
+
+    return count;
+}
+
+/* Expand the row of @location, as the user would in tree mode, and wait for
+ * its contents to be loaded. */
+static NautilusFile *
+expand_folder (NautilusFilesView *files_view,
+               GFile             *location)
+{
+    NautilusViewModel *model = nautilus_files_view_get_private_model (files_view);
+    NautilusFile *file = nautilus_file_get (location);
+    g_autoptr (NautilusDirectory) directory = nautilus_directory_get (location);
+    gboolean expanded = FALSE;
+
+    ITER_CONTEXT_WHILE (nautilus_view_model_get_item_for_file (model, file) == NULL);
+
+    for (guint i = 0; i < g_list_model_get_n_items (G_LIST_MODEL (model)) && !expanded; i++)
+    {
+        g_autoptr (GtkTreeListRow) row = g_list_model_get_item (G_LIST_MODEL (model), i);
+        g_autoptr (NautilusViewItem) item = gtk_tree_list_row_get_item (row);
+
+        if (nautilus_view_item_get_file (item) == file)
+        {
+            gtk_tree_list_row_set_expanded (row, TRUE);
+            expanded = TRUE;
+        }
+    }
+    g_assert_true (expanded);
+
+    if (!nautilus_files_view_has_subdirectory (files_view, directory))
+    {
+        nautilus_files_view_add_subdirectory (files_view, directory);
+    }
+    ITER_CONTEXT_WHILE (!nautilus_directory_are_all_files_seen (directory));
+
+    return file;
+}
+
+static void
+test_tree_move_between_expanded_folders (void)
+{
+    const GStrv hierarchy = (char *[])
+    {
+        "tree_first_dir/",
+        "tree_first_dir/tree_file",
+        "tree_first_dir/tree_other_file",
+        "tree_second_dir/",
+        NULL
+    };
+    g_autoptr (NautilusWindowSlot) slot = NULL;
+    g_autoptr (NautilusFilesView) files_view = create_view_with_slot (NAUTILUS_MODE_BROWSE,
+                                                                      NAUTILUS_VIEW_LIST_ID,
+                                                                      &slot);
+    NautilusViewModel *model = nautilus_files_view_get_private_model (files_view);
+    g_autoptr (GFile) tmp_location = g_file_new_for_path (test_get_tmp_dir ());
+    g_autoptr (GFile) first_dir_location = g_file_get_child (tmp_location, "tree_first_dir");
+    g_autoptr (GFile) second_dir_location = g_file_get_child (tmp_location, "tree_second_dir");
+    g_autoptr (GFile) file_location = g_file_get_child (first_dir_location, "tree_file");
+    g_autoptr (GFile) other_file_location = g_file_get_child (first_dir_location, "tree_other_file");
+    g_autoptr (NautilusFile) file = nautilus_file_get (file_location);
+    g_autoptr (NautilusFile) other_file = nautilus_file_get (other_file_location);
+    g_autoptr (NautilusFile) first_dir = NULL;
+    g_autoptr (NautilusFile) second_dir = NULL;
+    NautilusFile *parent = NULL;
+
+    file_hierarchy_create (hierarchy, "");
+
+    nautilus_files_view_set_location (files_view, tmp_location);
+    ITER_CONTEXT_WHILE (nautilus_files_view_get_loading (files_view));
+
+    first_dir = expand_folder (files_view, first_dir_location);
+    second_dir = expand_folder (files_view, second_dir_location);
+    ITER_CONTEXT_WHILE (count_rows_for_file (model, file, NULL) == 0);
+    ITER_CONTEXT_WHILE (count_rows_for_file (model, other_file, NULL) == 0);
+
+    /* Move items from a subfolder to another subfolder and to the top level,
+     * both of them expanded, as with a selection across tree levels. */
+    nautilus_file_operations_move_sync (&(GList){ .data = file_location }, second_dir_location);
+    nautilus_file_operations_move_sync (&(GList){ .data = other_file_location }, tmp_location);
+
+    ITER_CONTEXT_WHILE (count_rows_for_file (model, file, &parent) != 1 ||
+                        parent != second_dir);
+    ITER_CONTEXT_WHILE (count_rows_for_file (model, other_file, &parent) != 1 ||
+                        parent != NULL);
+
+    /* No stale row is left in the old location. */
+    g_assert_cmpuint (count_rows_for_file (model, file, &parent), ==, 1);
+    g_assert_true (parent == second_dir);
+    g_assert_cmpuint (count_rows_for_file (model, other_file, &parent), ==, 1);
+    g_assert_null (parent);
+
+    test_clear_tmp_dir ();
+}
+
+static void
+test_tree_unload_nested_folders (void)
+{
+    const GStrv hierarchy = (char *[])
+    {
+        "tree_first_dir/",
+        "tree_first_dir/tree_inner_dir/",
+        "tree_first_dir/tree_inner_dir/tree_file",
+        NULL
+    };
+    g_autoptr (NautilusWindowSlot) slot = NULL;
+    g_autoptr (NautilusFilesView) files_view = create_view_with_slot (NAUTILUS_MODE_BROWSE,
+                                                                      NAUTILUS_VIEW_LIST_ID,
+                                                                      &slot);
+    g_autoptr (GFile) tmp_location = g_file_new_for_path (test_get_tmp_dir ());
+    g_autoptr (GFile) first_dir_location = g_file_get_child (tmp_location, "tree_first_dir");
+    g_autoptr (GFile) inner_dir_location = g_file_get_child (first_dir_location, "tree_inner_dir");
+    g_autoptr (NautilusDirectory) first_directory = nautilus_directory_get (first_dir_location);
+    g_autoptr (NautilusDirectory) inner_directory = nautilus_directory_get (inner_dir_location);
+    g_autoptr (NautilusFile) first_dir = NULL;
+    g_autoptr (NautilusFile) inner_dir = NULL;
+
+    file_hierarchy_create (hierarchy, "");
+
+    nautilus_files_view_set_location (files_view, tmp_location);
+    ITER_CONTEXT_WHILE (nautilus_files_view_get_loading (files_view));
+
+    first_dir = expand_folder (files_view, first_dir_location);
+    inner_dir = expand_folder (files_view, inner_dir_location);
+
+    g_assert_true (nautilus_files_view_has_subdirectory (files_view, inner_directory));
+
+    /* Unloading a folder unloads its expanded subfolders too, as their rows
+     * are gone along with its contents. */
+    nautilus_files_view_remove_subdirectory (files_view, first_directory);
+
+    g_assert_false (nautilus_files_view_has_subdirectory (files_view, first_directory));
+    g_assert_false (nautilus_files_view_has_subdirectory (files_view, inner_directory));
+
+    test_clear_tmp_dir ();
+}
+
+static void
+test_tree_move_expanded_folder (void)
+{
+    const GStrv hierarchy = (char *[])
+    {
+        "tree_first_dir/",
+        "tree_first_dir/tree_file",
+        "tree_second_dir/",
+        NULL
+    };
+    g_autoptr (NautilusWindowSlot) slot = NULL;
+    g_autoptr (NautilusFilesView) files_view = create_view_with_slot (NAUTILUS_MODE_BROWSE,
+                                                                      NAUTILUS_VIEW_LIST_ID,
+                                                                      &slot);
+    NautilusViewModel *model = nautilus_files_view_get_private_model (files_view);
+    g_autoptr (GFile) tmp_location = g_file_new_for_path (test_get_tmp_dir ());
+    g_autoptr (GFile) first_dir_location = g_file_get_child (tmp_location, "tree_first_dir");
+    g_autoptr (GFile) second_dir_location = g_file_get_child (tmp_location, "tree_second_dir");
+    g_autoptr (NautilusDirectory) first_directory = nautilus_directory_get (first_dir_location);
+    g_autoptr (NautilusFile) first_dir = NULL;
+    g_autoptr (NautilusFile) second_dir = NULL;
+    NautilusFile *parent = NULL;
+
+    file_hierarchy_create (hierarchy, "");
+
+    nautilus_files_view_set_location (files_view, tmp_location);
+    ITER_CONTEXT_WHILE (nautilus_files_view_get_loading (files_view));
+
+    first_dir = expand_folder (files_view, first_dir_location);
+    second_dir = expand_folder (files_view, second_dir_location);
+
+    /* Move an expanded folder into another expanded folder. */
+    nautilus_file_operations_move_sync (&(GList){ .data = first_dir_location }, second_dir_location);
+
+    ITER_CONTEXT_WHILE (count_rows_for_file (model, first_dir, &parent) != 1 ||
+                        parent != second_dir);
+
+    /* Its old row is gone, and it isn't loaded anymore, as its row is new and
+     * collapsed. */
+    g_assert_cmpuint (count_rows_for_file (model, first_dir, &parent), ==, 1);
+    g_assert_true (parent == second_dir);
+    g_assert_false (nautilus_files_view_has_subdirectory (files_view, first_directory));
+
+    test_clear_tmp_dir ();
+}
+
 static void
 test_load_dir (void)
 {
@@ -1297,6 +1513,12 @@ main (int   argc,
                      test_add_files);
     g_test_add_func ("/view/remove_files",
                      test_remove_files);
+    g_test_add_func ("/view/tree/move_between_expanded_folders",
+                     test_tree_move_between_expanded_folders);
+    g_test_add_func ("/view/tree/move_expanded_folder",
+                     test_tree_move_expanded_folder);
+    g_test_add_func ("/view/tree/unload_nested_folders",
+                     test_tree_unload_nested_folders);
     g_test_add_func ("/view/change_files/rename",
                      test_rename_files);
     g_test_add_func ("/view/change_files/replace",

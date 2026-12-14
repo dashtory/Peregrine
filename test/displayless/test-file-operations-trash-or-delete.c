@@ -837,6 +837,65 @@ test_delete_full_directory_cancel (void)
 }
 
 static void
+run_trash_or_delete_nested_selection (gboolean try_trash)
+{
+    const GStrv hierarchy = (char *[])
+    {
+        "trash_or_delete_first_dir/",
+        "trash_or_delete_first_dir/trash_or_delete_first_child/",
+        "trash_or_delete_first_dir/trash_or_delete_first_child/trash_or_delete_second_child",
+        "trash_or_delete_other_file",
+        NULL
+    };
+    /* As when selecting a folder and items inside it in tree mode, with the
+     * deepest one first. */
+    const GStrv selected_items = (char *[])
+    {
+        "trash_or_delete_first_dir/trash_or_delete_first_child/trash_or_delete_second_child",
+        "trash_or_delete_first_dir/",
+        "trash_or_delete_first_dir/trash_or_delete_first_child/",
+        "trash_or_delete_other_file",
+        NULL
+    };
+    g_autolist (GFile) files = NULL;
+    g_auto (DeleteCallbackData) data = { 0 };
+
+    file_hierarchy_create (hierarchy, "");
+    files = file_hierarchy_get_files_list (selected_items, "", FALSE);
+
+    delete_callback_data_init (&data);
+    if (try_trash)
+    {
+        nautilus_file_operations_trash_or_delete_async (files, NULL, NULL,
+                                                        delete_callback, &data);
+    }
+    else
+    {
+        nautilus_file_operations_delete_async (files, NULL, NULL,
+                                               delete_callback, &data);
+    }
+    g_main_loop_run (data.loop);
+
+    /* No item fails for having been removed along with its folder. */
+    g_assert_false (data.user_cancel);
+    file_hierarchy_assert_exists (hierarchy, "", FALSE);
+
+    test_clear_tmp_dir ();
+}
+
+static void
+test_trash_nested_selection (void)
+{
+    run_trash_or_delete_nested_selection (TRUE);
+}
+
+static void
+test_delete_nested_selection (void)
+{
+    run_trash_or_delete_nested_selection (FALSE);
+}
+
+static void
 setup_test_suite (void)
 {
     g_test_add_func ("/trash/one-file/1.0",
@@ -853,6 +912,11 @@ setup_test_suite (void)
                      test_trash_first_hierarchy);
     g_test_add_func ("/trash/more-full-directories/1.2",
                      test_trash_third_hierarchy);
+
+    g_test_add_func ("/trash/nested-selection",
+                     test_trash_nested_selection);
+    g_test_add_func ("/delete/nested-selection",
+                     test_delete_nested_selection);
 
     g_test_add_func ("/delete/one-file/1.0",
                      test_delete_one_file);

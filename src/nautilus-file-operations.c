@@ -1800,7 +1800,9 @@ setup_delete_job (GList                          *files,
     DeleteJob *job;
 
     job = op_job_new (DeleteJob, parent_window, dbus_data);
-    job->files = g_list_copy_deep (files, (GCopyFunc) g_object_ref, NULL);
+    /* Items inside other items of the list (e.g. selected across tree levels)
+     * are already included by those, so leave them out. */
+    job->files = nautilus_location_list_remove_nested (files);
     job->try_trash = try_trash;
     job->user_cancel = FALSE;
     job->done_callback = done_callback;
@@ -1817,7 +1819,7 @@ setup_delete_job (GList                          *files,
 
     if (!nautilus_file_undo_manager_is_operating () && try_trash)
     {
-        job->common.undo_info = nautilus_file_undo_info_trash_new (g_list_length (files));
+        job->common.undo_info = nautilus_file_undo_info_trash_new (g_list_length (job->files));
     }
 
     return job;
@@ -4850,6 +4852,7 @@ copy_files (CopyMoveJob  *job,
     GFile *src;
     gboolean same_fs;
     gboolean unique_names;
+    gboolean has_sources_outside_destination;
     GFile *source_dir;
     char *dest_fs_type;
     GFileInfo *inf;
@@ -4882,12 +4885,29 @@ copy_files (CopyMoveJob  *job,
         g_object_unref (source_dir);
     }
 
-    unique_names = (job->destination == NULL);
+    /* When copying items from several folders (e.g. selected across tree
+     * levels) into one of them, the items already in the destination get
+     * copies with unique names, like duplicating, instead of failing to be
+     * copied over themselves. */
+    has_sources_outside_destination = FALSE;
+    for (l = job->files; l != NULL && job->destination != NULL; l = l->next)
+    {
+        if (!g_file_has_parent (l->data, job->destination))
+        {
+            has_sources_outside_destination = TRUE;
+            break;
+        }
+    }
+
     for (l = job->files;
          l != NULL && !job_aborted (common);
          l = l->next)
     {
         src = l->data;
+
+        unique_names = (job->destination == NULL ||
+                        (has_sources_outside_destination &&
+                         g_file_has_parent (src, job->destination)));
 
         same_fs = FALSE;
         if (dest_fs_id)
@@ -4961,7 +4981,9 @@ copy_job_setup (GList                          *files,
     job = op_job_new (CopyMoveJob, parent_window, dbus_data);
     job->done_callback = done_callback;
     job->done_callback_data = done_callback_data;
-    job->files = g_list_copy_deep (files, (GCopyFunc) g_object_ref, NULL);
+    /* Items inside other items of the list (e.g. selected across tree levels)
+     * are already included by those, so leave them out. */
+    job->files = nautilus_location_list_remove_nested (files);
     job->destination = g_object_ref (target_dir);
     /* Need to indicate the destination for the operation notification open
      * button. */
@@ -5533,7 +5555,9 @@ move_job_setup (GList                          *files,
     job->is_move = TRUE;
     job->done_callback = done_callback;
     job->done_callback_data = done_callback_data;
-    job->files = g_list_copy_deep (files, (GCopyFunc) g_object_ref, NULL);
+    /* Items inside other items of the list (e.g. selected across tree levels)
+     * are already included by those, so leave them out. */
+    job->files = nautilus_location_list_remove_nested (files);
     job->destination = g_object_ref (target_dir);
 
     /* Need to indicate the destination for the operation notification open
@@ -6014,7 +6038,9 @@ nautilus_file_operations_duplicate (GList                          *files,
     job = op_job_new (CopyMoveJob, parent_window, dbus_data);
     job->done_callback = done_callback;
     job->done_callback_data = done_callback_data;
-    job->files = g_list_copy_deep (files, (GCopyFunc) g_object_ref, NULL);
+    /* Items inside other items of the list (e.g. selected across tree levels)
+     * are already included by those, so leave them out. */
+    job->files = nautilus_location_list_remove_nested (files);
     job->destination = NULL;
     /* Duplicate files doesn't have a destination, since is the same as source.
      * For that set as destination the source parent folder */
@@ -6031,7 +6057,7 @@ nautilus_file_operations_duplicate (GList                          *files,
         src_dir = g_file_get_parent (files->data);
         job->common.undo_info =
             nautilus_file_undo_info_ext_new (NAUTILUS_FILE_UNDO_OP_DUPLICATE,
-                                             g_list_length (files),
+                                             g_list_length (job->files),
                                              src_dir, src_dir);
     }
 
@@ -6251,10 +6277,18 @@ nautilus_file_operations_copy_move (const GList                    *item_uris,
     }
     else if (copy_action == GDK_ACTION_COPY)
     {
+        gboolean all_in_target = TRUE;
+
+        /* Only duplicate if every item is already in the target. With items
+         * from several folders (e.g. selected across tree levels), the other
+         * items must be copied into the target. */
+        for (p = locations; p != NULL && all_in_target && dest != NULL; p = p->next)
+        {
+            all_in_target = g_file_has_parent (p->data, dest);
+        }
+
         src_dir = g_file_get_parent (locations->data);
-        if (target_dir == NULL ||
-            (src_dir != NULL &&
-             g_file_equal (src_dir, dest)))
+        if (target_dir == NULL || all_in_target)
         {
             nautilus_file_operations_duplicate (locations,
                                                 parent_window,
@@ -6292,11 +6326,40 @@ nautilus_file_operations_copy_move (const GList                    *item_uris,
         }
         else
         {
-            nautilus_file_operations_move_async (locations,
-                                                 dest,
-                                                 parent_window,
-                                                 dbus_data,
-                                                 done_callback, done_callback_data);
+            g_autolist (GFile) locations_to_move = NULL;
+
+            /* Items already in the target folder (e.g. a selection across
+             * tree levels moved into one of its folders) stay where they are,
+             * instead of failing to be moved over themselves. */
+            for (p = locations; p != NULL; p = p->next)
+            {
+                if (!g_file_has_parent (p->data, dest))
+                {
+                    locations_to_move = g_list_prepend (locations_to_move, g_object_ref (p->data));
+                }
+            }
+            locations_to_move = g_list_reverse (locations_to_move);
+
+            if (locations_to_move == NULL)
+            {
+                /* Nothing to do: report success, so the callback can clean
+                 * up. */
+                if (done_callback != NULL)
+                {
+                    g_autoptr (GHashTable) debuting_files = g_hash_table_new (g_file_hash,
+                                                                              (GEqualFunc) g_file_equal);
+
+                    done_callback (debuting_files, TRUE, done_callback_data);
+                }
+            }
+            else
+            {
+                nautilus_file_operations_move_async (locations_to_move,
+                                                     dest,
+                                                     parent_window,
+                                                     dbus_data,
+                                                     done_callback, done_callback_data);
+            }
         }
     }
     else
@@ -8126,9 +8189,8 @@ nautilus_file_operations_compress (GList                          *files,
     CompressJob *compress_job;
 
     compress_job = op_job_new (CompressJob, parent_window, dbus_data);
-    compress_job->source_files = g_list_copy_deep (files,
-                                                   (GCopyFunc) g_object_ref,
-                                                   NULL);
+    /* Items inside other items of the list are already included by those. */
+    compress_job->source_files = nautilus_location_list_remove_nested (files);
     compress_job->output_file = g_object_ref (output);
     compress_job->format = format;
     compress_job->filter = filter;
@@ -8140,7 +8202,7 @@ nautilus_file_operations_compress (GList                          *files,
 
     if (!nautilus_file_undo_manager_is_operating ())
     {
-        compress_job->common.undo_info = nautilus_file_undo_info_compress_new (files,
+        compress_job->common.undo_info = nautilus_file_undo_info_compress_new (compress_job->source_files,
                                                                                output,
                                                                                format,
                                                                                filter,

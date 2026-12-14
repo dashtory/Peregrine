@@ -274,6 +274,9 @@ static void     reset_update_interval (NautilusFilesView *view);
 static void     schedule_idle_display_of_pending_files (NautilusFilesView *view);
 static void     unschedule_display_of_pending_files (NautilusFilesView *view);
 static void     disconnect_directory_handlers (NautilusFilesView *view);
+static void     remove_subdirectories_at_or_inside (NautilusFilesView *self,
+                                                    GFile             *location,
+                                                    gboolean           include_self);
 static void     metadata_for_directory_as_file_ready_callback (NautilusFile *file,
                                                                gpointer      callback_data);
 static void     metadata_for_files_in_directory_ready_callback (NautilusDirectory *directory,
@@ -819,66 +822,13 @@ nautilus_files_view_call_set_selection (NautilusFilesView       *self,
     self->in_progress_selection_source = NAUTILUS_SELECTION_SOURCE_NONE;
 }
 
-static gboolean
-is_ancestor_selected (GtkTreeListRow *row,
-                      GtkBitset      *selection)
-{
-    g_autoptr (GtkTreeListRow) parent = gtk_tree_list_row_get_parent (row);
-    GtkTreeListRow *grandparent;
-
-    /* Walk up the tree looking for a selected ancestor. */
-    while (parent != NULL)
-    {
-        guint parent_position = gtk_tree_list_row_get_position (parent);
-        if (gtk_bitset_contains (selection, parent_position))
-        {
-            return TRUE;
-        }
-
-        grandparent = gtk_tree_list_row_get_parent (parent);
-        g_object_unref (parent);
-        parent = grandparent;
-    }
-
-    return FALSE;
-}
-
 static NautilusFileList *
 get_selection_internal (NautilusFilesView *self,
                         gboolean           for_file_transfer)
 {
-    g_autoptr (GtkBitset) selection = NULL;
-    GtkBitsetIter iter;
-    guint i;
-    GListModel *model = G_LIST_MODEL (self->model);
-    NautilusFileList *selected_files = NULL;
-
-    selection = gtk_selection_model_get_selection (GTK_SELECTION_MODEL (self->model));
-
-    for (gtk_bitset_iter_init_last (&iter, selection, &i);
-         gtk_bitset_iter_is_valid (&iter);
-         gtk_bitset_iter_previous (&iter, &i))
-    {
-        g_autoptr (GtkTreeListRow) row = NULL;
-        g_autoptr (NautilusViewItem) item = NULL;
-        NautilusFile *file;
-
-        row = GTK_TREE_LIST_ROW (g_list_model_get_item (model, i));
-
-        if (for_file_transfer && is_ancestor_selected (row, selection))
-        {
-            /* If an ancestor is already selected, don't include its descendants
-             * in the selection of files to copy/move. */
-            continue;
-        }
-
-        item = NAUTILUS_VIEW_ITEM (gtk_tree_list_row_get_item (row));
-        file = nautilus_view_item_get_file (item);
-
-        selected_files = g_list_prepend (selected_files, g_object_ref (file));
-    }
-
-    return selected_files;
+    /* For file transfers, files inside a selected folder are left out, as the
+     * folder already includes them. */
+    return nautilus_view_model_get_selected_files (self->model, for_file_transfer);
 }
 
 /* The difference from get_selection() is that any files in the selection that
@@ -4108,6 +4058,15 @@ files_view_remove_files (NautilusFilesView *self,
     {
         NautilusViewItem *item;
 
+        if (self->subdirectory_list != NULL && nautilus_file_is_directory (l->data))
+        {
+            /* An expanded folder was removed or moved away: stop loading it
+             * and its expanded subfolders, as their rows are going away. */
+            g_autoptr (GFile) location = nautilus_file_get_location (l->data);
+
+            remove_subdirectories_at_or_inside (self, location, TRUE);
+        }
+
         item = nautilus_view_model_get_item_for_file (self->model, l->data);
         if (item != NULL)
         {
@@ -4195,6 +4154,41 @@ process_pending_files (NautilusFilesView *self)
     remove_fad_duplicates (&files_added);
     remove_fad_duplicates (&files_changed);
 
+    /* Removals must be processed before additions. When a file is moved
+     * between two loaded directories (e.g. two expanded folders in tree mode),
+     * the old directory reports it as changed (no longer contained) and the
+     * new one reports it as added. The model keeps one item per file, so the
+     * old item must be removed from the old directory before the new one is
+     * added, otherwise the stale row would be left behind. */
+    for (GList *node = files_changed; node != NULL; node = node->next)
+    {
+        FileAndDirectory *pending = node->data;
+
+        if (!still_should_show_file (self, pending))
+        {
+            GList *files = g_hash_table_lookup (files_removed, pending->directory);
+
+            g_hash_table_insert (files_removed,
+                                 pending->directory,
+                                 g_list_prepend (files, pending->file));
+        }
+    }
+
+    if (g_hash_table_size (files_removed) > 0)
+    {
+        GHashTableIter iter;
+        gpointer directory;
+        GList *files;
+
+        g_hash_table_iter_init (&iter, files_removed);
+        while (g_hash_table_iter_next (&iter, &directory, (gpointer *) &files))
+        {
+            g_signal_emit (self, signals[REMOVE_FILES], 0, files, directory);
+            g_list_free (files);
+            g_hash_table_iter_steal (&iter);
+        }
+    }
+
     for (GList *node = files_added; node != NULL; node = node->next)
     {
         FileAndDirectory *pending = node->data;
@@ -4243,14 +4237,7 @@ process_pending_files (NautilusFilesView *self)
             g_signal_emit (self,
                            signals[FILE_CHANGED], 0, pending->file, pending->directory);
         }
-        else
-        {
-            GList *files = g_hash_table_lookup (files_removed, pending->directory);
-
-            g_hash_table_insert (files_removed,
-                                 pending->directory,
-                                 g_list_prepend (files, pending->file));
-        }
+        /* Otherwise it was already handled as a removal above. */
 
         /* Acknowledge the files that were pending to be revealed */
         if (g_hash_table_contains (self->awaiting_acknowledge, pending->file))
@@ -4261,21 +4248,6 @@ process_pending_files (NautilusFilesView *self)
             }
 
             g_hash_table_remove (self->awaiting_acknowledge, pending->file);
-        }
-    }
-
-    if (g_hash_table_size (files_removed) > 0)
-    {
-        GHashTableIter iter;
-        gpointer directory;
-        GList *files;
-
-        g_hash_table_iter_init (&iter, files_removed);
-        while (g_hash_table_iter_next (&iter, &directory, (gpointer *) &files))
-        {
-            g_signal_emit (self, signals[REMOVE_FILES], 0, files, directory);
-            g_list_free (files);
-            g_hash_table_iter_steal (&iter);
         }
     }
 
@@ -4672,6 +4644,47 @@ nautilus_files_view_has_subdirectory (NautilusFilesView *self,
     return g_list_find (self->subdirectory_list, directory) != NULL;
 }
 
+/* Unload every loaded subdirectory located inside @location, and the one at
+ * @location itself if @include_self. Locations are compared instead of
+ * NautilusFile parents because, after a move, the directories have already
+ * been updated to their new locations, consistently with their files. */
+static void
+remove_subdirectories_at_or_inside (NautilusFilesView *self,
+                                    GFile             *location,
+                                    gboolean           include_self)
+{
+    g_autolist (NautilusDirectory) to_remove = NULL;
+
+    for (GList *l = self->subdirectory_list; l != NULL; l = l->next)
+    {
+        g_autoptr (GFile) subdirectory_location = nautilus_directory_get_location (l->data);
+
+        if (g_file_has_prefix (subdirectory_location, location) ||
+            (include_self && g_file_equal (subdirectory_location, location)))
+        {
+            to_remove = g_list_prepend (to_remove, nautilus_directory_ref (l->data));
+        }
+    }
+
+    for (GList *l = to_remove; l != NULL; l = l->next)
+    {
+        /* A previous removal may have already removed it recursively. */
+        if (nautilus_files_view_has_subdirectory (self, l->data))
+        {
+            nautilus_files_view_remove_subdirectory (self, l->data);
+        }
+    }
+}
+
+static void
+remove_subdirectories_inside (NautilusFilesView *self,
+                              NautilusDirectory *directory)
+{
+    g_autoptr (GFile) location = nautilus_directory_get_location (directory);
+
+    remove_subdirectories_at_or_inside (self, location, FALSE);
+}
+
 static void
 subdirectory_done_loading (NautilusDirectory *directory,
                            gpointer           user_data)
@@ -4747,10 +4760,15 @@ nautilus_files_view_remove_subdirectory (NautilusFilesView *self,
     if (item != NULL)
     {
         nautilus_view_item_set_loading (item, FALSE);
-
-        /* The model holds a GListStore for every subdirectory. Empty it. */
-        nautilus_view_model_clear_subdirectory (self->model, item);
     }
+
+    /* The model holds a GListStore for every subdirectory. Forget it. */
+    nautilus_view_model_clear_subdirectory (self->model, file);
+
+    /* Nested subdirectories which are still expanded lose their store along
+     * with this one, so they must stop being loaded too. Otherwise their
+     * files would keep being added with no store to go into. */
+    remove_subdirectories_inside (self, directory);
 
     g_signal_handlers_disconnect_by_func (directory,
                                           G_CALLBACK (files_added_callback),

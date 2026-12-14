@@ -186,6 +186,72 @@ test_directory_empty_check (void)
     test_clear_tmp_dir ();
 }
 
+static GList *
+location_list_new (const char * const *paths)
+{
+    GList *locations = NULL;
+
+    for (guint i = 0; paths[i] != NULL; i++)
+    {
+        locations = g_list_prepend (locations, g_file_new_for_path (paths[i]));
+    }
+
+    return g_list_reverse (locations);
+}
+
+static void
+assert_location_list_equals_paths (GList              *locations,
+                                   const char * const *paths)
+{
+    GList *l = locations;
+    guint i = 0;
+
+    for (; l != NULL && paths[i] != NULL; l = l->next, i++)
+    {
+        g_autoptr (GFile) expected = g_file_new_for_path (paths[i]);
+
+        g_assert_true (g_file_equal (l->data, expected));
+    }
+
+    g_assert_null (l);
+    g_assert_null (paths[i]);
+}
+
+static void
+test_location_list_remove_nested (void)
+{
+    const struct
+    {
+        const char *input[8];
+        const char *expected[8];
+    } tests[] =
+    {
+        /* Nothing nested */
+        { { "/a/x", "/b/y", "/c", NULL }, { "/a/x", "/b/y", "/c", NULL } },
+        /* Ancestor before and after the descendant */
+        { { "/a", "/a/b", NULL }, { "/a", NULL } },
+        { { "/a/b", "/a", NULL }, { "/a", NULL } },
+        /* Several levels, mixed with unrelated items, keeping the order */
+        { { "/x/1", "/a/b/c", "/a", "/x/2", "/a/b", NULL }, { "/x/1", "/a", "/x/2", NULL } },
+        /* A name which is a prefix of another one isn't an ancestor */
+        { { "/a/foo", "/a/foobar", NULL }, { "/a/foo", "/a/foobar", NULL } },
+        /* Repeated items are kept once */
+        { { "/a/b", "/c", "/a/b", NULL }, { "/a/b", "/c", NULL } },
+        /* Siblings in different levels of a tree */
+        { { "/r/a/1", "/r/2", "/r/b/c/3", NULL }, { "/r/a/1", "/r/2", "/r/b/c/3", NULL } },
+    };
+
+    for (guint i = 0; i < G_N_ELEMENTS (tests); i++)
+    {
+        g_autolist (GFile) input = location_list_new (tests[i].input);
+        g_autolist (GFile) result = nautilus_location_list_remove_nested (input);
+
+        assert_location_list_equals_paths (result, tests[i].expected);
+    }
+
+    g_assert_null (nautilus_location_list_remove_nested (NULL));
+}
+
 int
 main (int   argc,
       char *argv[])
@@ -204,6 +270,9 @@ main (int   argc,
 
     g_test_add_func ("/directory-empty-check",
                      test_directory_empty_check);
+
+    g_test_add_func ("/location-list/remove-nested",
+                     test_location_list_remove_nested);
 
     return g_test_run ();
 }
