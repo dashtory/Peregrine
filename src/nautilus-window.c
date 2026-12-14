@@ -45,6 +45,7 @@
 #include "nautilus-ui-utilities.h"
 #include "nautilus-window-slot.h"
 #include "peregrine/peregrine.h"
+#include "peregrine/peregrine-file-operations.h"
 
 static void nautilus_window_initialize_actions (NautilusWindow *window);
 static void nautilus_window_sync_location_widgets (NautilusWindow *window);
@@ -912,6 +913,8 @@ nautilus_window_on_undo_changed (NautilusFileUndoManager *manager,
             g_clear_weak_pointer (&window->last_undo_toast);
         }
 
+        popup_toast = popup_toast && peregrine_shows_operation_toasts (); /* peregrine: toasts are optional */
+
         if (popup_toast)
         {
             toast = adw_toast_new (label);
@@ -934,6 +937,12 @@ nautilus_window_show_operation_notification (NautilusWindow *window,
     AdwToast *toast;
 
     if (window->active_slot == NULL || !gtk_window_is_active (GTK_WINDOW (window)))
+    {
+        return;
+    }
+
+    /* peregrine: toasts are optional */
+    if (!peregrine_shows_operation_toasts ())
     {
         return;
     }

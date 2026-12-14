@@ -45,6 +45,22 @@ test_unrequested_stays_unrequested (void)
     g_assert_false (peregrine_empty_trash_needs_confirmation (FALSE));
 }
 
+/* The window says nothing after a file operation, unless the key asks for
+ * upstream's notifications. */
+static void
+test_operation_toasts (void)
+{
+    GSettings *settings = peregrine_preferences_get ();
+
+    g_settings_reset (settings, PEREGRINE_PREFERENCES_OPERATION_TOASTS);
+    g_assert_false (peregrine_shows_operation_toasts ());
+
+    g_settings_set_boolean (settings, PEREGRINE_PREFERENCES_OPERATION_TOASTS, TRUE);
+    g_assert_true (peregrine_shows_operation_toasts ());
+
+    g_settings_reset (settings, PEREGRINE_PREFERENCES_OPERATION_TOASTS);
+}
+
 int
 main (int   argc,
       char *argv[])
@@ -54,6 +70,7 @@ main (int   argc,
     g_test_add_func ("/peregrine/empty-trash/confirms-by-default", test_confirms_by_default);
     g_test_add_func ("/peregrine/empty-trash/setting-turns-warning-off", test_setting_turns_warning_off);
     g_test_add_func ("/peregrine/empty-trash/unrequested-stays-unrequested", test_unrequested_stays_unrequested);
+    g_test_add_func ("/peregrine/operation-toasts/off-unless-asked", test_operation_toasts);
 
     return g_test_run ();
 }

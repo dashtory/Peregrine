@@ -12,6 +12,7 @@
 G_BEGIN_DECLS
 
 #define PEREGRINE_PREFERENCES_CONFIRM_EMPTY_TRASH "confirm-empty-trash"
+#define PEREGRINE_PREFERENCES_OPERATION_TOASTS "operation-toasts"
 
 GSettings *peregrine_preferences_get (void);
 

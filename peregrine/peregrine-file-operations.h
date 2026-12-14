@@ -14,5 +14,6 @@
 G_BEGIN_DECLS
 
 gboolean peregrine_empty_trash_needs_confirmation (gboolean requested);
+gboolean peregrine_shows_operation_toasts (void);
 
 G_END_DECLS

@@ -26,3 +26,20 @@ peregrine_empty_trash_needs_confirmation (gboolean requested)
            g_settings_get_boolean (peregrine_preferences_get (),
                                    PEREGRINE_PREFERENCES_CONFIRM_EMPTY_TRASH);
 }
+
+/**
+ * peregrine_shows_operation_toasts:
+ *
+ * By default the window says nothing when files have been moved, copied,
+ * trashed or deleted; upstream shows a notification at the bottom of the
+ * window, some with an Undo button. Undo stays in the menu and on its key
+ * either way.
+ *
+ * Returns: whether the window shows those notifications.
+ */
+gboolean
+peregrine_shows_operation_toasts (void)
+{
+    return g_settings_get_boolean (peregrine_preferences_get (),
+                                   PEREGRINE_PREFERENCES_OPERATION_TOASTS);
+}
