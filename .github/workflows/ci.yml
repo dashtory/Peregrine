@@ -45,13 +45,10 @@ jobs:
           docker run --rm -v "$PWD:/src" -w /src peregrine-ci
           meson test -C _build --suite displayless --no-suite tracker --print-errorlogs
 
-      # One at a time: under one compositor the windows of parallel tests
-      # cover each other and hold back their frames.
       - name: Tests with a display
         run: >-
-          docker run --rm -v "$PWD:/src" -w /src -e GSK_RENDERER=cairo peregrine-ci
-          xwfb-run -c mutter --
-          meson test -C _build --suite display --num-processes 1 --print-errorlogs
+          docker run --rm -v "$PWD:/src" -w /src peregrine-ci
+          build-aux/ci/display-tests.sh _build
 
       - name: Nothing shared with Nautilus's packages
         run: >-
