@@ -260,7 +260,8 @@ work.
 Peregrine is free software, distributed under the GNU General Public
 License, version 3 or later; see [LICENSE](LICENSE). The extension library
 is under the GNU Lesser General Public License, version 2.1 or later. Each
-source file names its license and copyright holders.
+source file names its license and copyright holders. The application icon is
+under the Creative Commons Attribution-ShareAlike 4.0 license (CC BY-SA 4.0).
 
 The screenshots in this README show Peregrine on a desktop with the
 [Yaru](https://github.com/ubuntu/yaru) icon theme (CC BY-SA 4.0) and the
