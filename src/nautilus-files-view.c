@@ -69,6 +69,7 @@
 #include "nautilus-window-slot.h"
 #include "peregrine/peregrine-add-to-sidebar.h"
 #include "peregrine/peregrine-inline-rename.h"
+#include "peregrine/peregrine-new-folder.h"
 #include "peregrine/peregrine-terminal.h"
 
 /* Minimum starting update interval */
@@ -1788,6 +1789,11 @@ track_newly_added_locations (NautilusFilesView *view,
     }
 }
 
+/* peregrine: edit the new folder's name in place */
+static void rename_file_popover_callback (NautilusFile *target_file,
+                                          const char   *new_name,
+                                          gpointer      user_data);
+
 static void
 new_folder_done (GFile    *new_folder,
                  gboolean  success,
@@ -1847,6 +1853,8 @@ new_folder_done (GFile    *new_folder,
     {
         g_hash_table_add (directory_view->pending_reveal, file);
     }
+
+    peregrine_new_folder_created (directory_view->list_base, file, data->selection, rename_file_popover_callback, directory_view); /* peregrine: edit the new folder's name in place */
 }
 
 
@@ -1960,6 +1968,7 @@ create_new_folder_callback (const char *folder_name,
                            G_CONNECT_AFTER);
 
     parent_uri = nautilus_files_view_get_backing_uri (view);
+    peregrine_new_folder_set_parent (&parent_uri, data->selection); /* peregrine: beside the selected items */
     parent = nautilus_file_get_by_uri (parent_uri);
     nautilus_file_operations_new_folder (GTK_WIDGET (view),
                                          NULL,
@@ -1986,6 +1995,11 @@ nautilus_files_view_new_folder_dialog_new (NautilusFilesView *view,
     uri = nautilus_files_view_get_backing_uri (view);
     containing_directory = nautilus_directory_get_by_uri (uri);
     view->selection_source = NAUTILUS_SELECTION_SOURCE_OP_START;
+
+    if (peregrine_new_folder_start (view->list_base, uri, with_selection, create_new_folder_callback, view)) /* peregrine: no dialog */
+    {
+        return; /* peregrine: no dialog */
+    }
 
     if (with_selection)
     {
@@ -7170,7 +7184,7 @@ nautilus_files_view_update_actions_state (NautilusFilesView *self)
     files_action_set_enabled (self, "new-folder-with-selection",
                               mode == NAUTILUS_MODE_BROWSE &&
                               can_create_files && can_delete_files &&
-                              (selection != NULL && selection->next != NULL) &&
+                              selection != NULL /* peregrine: one item too */ &&
                               !selection_contains_recent
                               && !selection_contains_starred);
 
@@ -7543,6 +7557,7 @@ update_selection_menu (NautilusFilesView *self,
                                                 selection_count),
                                       selection_count);
         menu_item = g_menu_item_new (item_label, "view.new-folder-with-selection");
+        g_menu_item_set_attribute (menu_item, "accel", "s", "<control><alt>n"); /* peregrine: the item shows its shortcut */
         g_menu_item_set_attribute (menu_item, "hidden-when", "s", "action-disabled");
         object = gtk_builder_get_object (builder, "new-folder-with-selection-section");
         g_menu_append_item (G_MENU (object), menu_item);
@@ -9259,6 +9274,7 @@ nautilus_files_view_init (NautilusFilesView *self)
      */
     ADD_SHORTCUT_FOR_ACTION (self->shortcuts, "view.paste_accel", "<control>v|<shift>Insert|<shift>KP_Insert");
     ADD_SHORTCUT_FOR_ACTION (self->shortcuts, "view.new-folder", "<control><shift>n");
+    ADD_SHORTCUT_FOR_ACTION (self->shortcuts, "view.new-folder-with-selection", "<control><alt>n"); /* peregrine: a shortcut for New Folder with Selection */
     ADD_SHORTCUT_FOR_ACTION (self->shortcuts, "view.select-pattern", "<control>s");
     ADD_SHORTCUT_FOR_ACTION (self->shortcuts, "view.zoom-standard", "<control>0|<control>KP_0");
     ADD_SHORTCUT_FOR_ACTION (self->shortcuts, "view.current-directory-console", "<control>period");

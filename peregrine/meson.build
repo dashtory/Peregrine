@@ -28,6 +28,8 @@ peregrine_sources = files(
   'peregrine-inline-rename.h',
   'peregrine-list-stripes.c',
   'peregrine-list-stripes.h',
+  'peregrine-new-folder.c',
+  'peregrine-new-folder.h',
   'peregrine-preferences.c',
   'peregrine-preferences.h',
   'peregrine-preview-content.c',
