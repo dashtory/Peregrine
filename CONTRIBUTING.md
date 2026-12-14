@@ -1,48 +1,44 @@
-# Contributing to Nautilus
+# Contributing to Peregrine
 
-Thank you for your interest in contributing to our project!
+Bugs and ideas are welcome in the
+[issue tracker](https://github.com/dashtory/Peregrine/issues).
 
-To build the development version of the Files app and hack on the code
-see the [welcome guide](https://welcome.gnome.org/en/app/Nautilus/#getting-the-app-to-build).
+## Where code goes
 
-Commit messages should follow the expected format [detailed here](https://handbook.gnome.org/development/commit-messages.html).
+Peregrine follows Nautilus closely and merges its releases, so changes are
+kept easy to carry:
 
-Your commit message should look something like this:
+- New code lives in `peregrine/`, in files named `peregrine-*.c`.
+- A file from Nautilus changes as little as possible: usually one line that
+  calls into `peregrine/`, marked with a `/* peregrine: … */` comment.
+- Defaults of existing settings change in
+  `peregrine/data/peregrine.gschema.override`; new settings go in
+  `peregrine/data/peregrine.gschema.xml`.
+- A fix that would help Nautilus too is best sent there as well.
 
-```
-tag: Short explanation of the commit
+## Tests
 
-Longer explanation explaining exactly what's changed and why, whether
-any external or private interfaces changed, what issue were fixed (with
-issue number if applicable) and so forth. Be concise but not too brief.
+A change in behaviour comes with a test that fails without it. Tests of
+Peregrine's code are in `peregrine/test/`:
 
-Closes #1234
-```
-
-## File Chooser
-
-Developing for the nautilus file chooser may be complicated because of the
-portal implementation.  In order to call the development version of nautilus
-(rather than the system installed version) use the below commands, while making
-sure that you have the development version already running.  Note that the
-below commands are somewhat redundant and include default keys in order to make
-updating them easier. For example, `OpenFile` defaults to `directory = false`,
-but you can easily open a directory file chooser by changing `false` to `true`.
-
-##### Open a file or directory
-
-```bash
-gdbus call --session --dest org.gnome.Nautilus.Devel --object-path /org/freedesktop/portal/desktop --method org.freedesktop.impl.portal.FileChooser.OpenFile '/org/gnome/Nautilus/Devel' 'org.gnome.Nautilus.Devel' '' 'Open a File' "{'filters': <[('All Files', [(uint32 0, '*')]), ('Images', [(uint32 0, '*.ico'), (uint32 1, 'image/png')]), ('Text', [(uint32 0, '*.txt')])]>, 'current_filter': <('All Files', [(uint32 0, '*')])>, 'choices': <[('encoding', 'Encoding', [('utf8', 'Unicode (UTF-8)'), ('latin15', 'Western')], 'latin15'), ('reencode', 'Reencode', [], 'false')]>, 'directory': <false>, 'multiple': <false>, 'modal': <true>, 'accept_label': <'Open'>, 'current_folder': <'/tmp'>}"
+```sh
+meson test -C _build --suite displayless
+meson test -C _build --suite display
 ```
 
-##### Save a file
+## Style
 
-```bash
-gdbus call --session --dest org.gnome.Nautilus.Devel --object-path /org/freedesktop/portal/desktop --method org.freedesktop.impl.portal.FileChooser.SaveFile '/org/gnome/Nautilus/Devel' 'org.gnome.Nautilus.Devel' '' 'Save a File' "{'filters': <[('All Files', [(uint32 0, '*')]),('Images', [(uint32 0, '*.ico'), (uint32 1, 'image/png')]), ('Text', [(uint32 0, '*.txt')])]>, 'current_filter': <('All Files', [(uint32 0, '*')])>, 'choices': <[('encoding', 'Encoding', [('utf8', 'Unicode (UTF-8)'), ('latin15', 'Western')], 'latin15'), ('reencode', 'Reencode', [], 'false')]>,  'modal': <true>, 'accept_label': <'Save'>, 'current_name': <'test_file'>}"
+Code is formatted with uncrustify: `build-aux/run-uncrustify.sh` for the
+files from Nautilus, `peregrine/format.sh` for `peregrine/`.
+
+## Commit messages
+
+```
+component: Short summary of the change
+
+Why the change is needed, when the summary does not say it.
 ```
 
-##### Save multiple files
-
-```bash
-gdbus call --session --dest org.gnome.Nautilus.Devel --object-path /org/freedesktop/portal/desktop --method org.freedesktop.impl.portal.FileChooser.SaveFiles '/org/gnome/Nautilus/Devel' 'org.gnome.Nautilus.Devel' '' 'Save Files' "{'choices': <[('encoding', 'Encoding', [('utf8', 'Unicode (UTF-8)'), ('latin15', 'Western')], 'latin15'), ('reencode', 'Reencode', [], 'false')]>,  'modal': <true>, 'accept_label': <'Save'>, 'current_folder': <'/tmp'>}"
-```
+The component is the part of the application the change is about
+(`sidebar`, `list-view`, `build`), or the name of the Nautilus source file
+for a fix there (`files-view`).
