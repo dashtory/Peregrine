@@ -15,6 +15,7 @@
 #include <nautilus-bookmark.h>
 #include <nautilus-bookmark-list.h>
 #include <nautilus-file.h>
+#include <nautilus-file-chooser.h>
 #include <nautilus-file-utilities.h>
 #include <nautilus-global-preferences.h>
 #include <nautilus-resources.h>
@@ -1395,6 +1396,111 @@ reset_width_key (void)
     g_settings_reset (peregrine_preferences_get (), PEREGRINE_PREFERENCES_SIDEBAR_WIDTH);
 }
 
+/* The window count, to see that nothing opened in a new window. */
+static guint
+count_toplevels (void)
+{
+    GListModel *toplevels = gtk_window_get_toplevels ();
+    guint count = 0;
+
+    for (guint i = 0; i < g_list_model_get_n_items (toplevels); i++)
+    {
+        g_autoptr (GtkWidget) window = g_list_model_get_item (toplevels, i);
+
+        count += gtk_widget_get_visible (window) ? 1 : 0;
+    }
+
+    return count;
+}
+
+/* The hook in nautilus-file-chooser.c puts Peregrine's sidebar in the file
+ * chooser too, set up as upstream's chooser sets its own: no Trash, no new
+ * tabs or windows, no files moved by a drop on a row; bookmarks can still
+ * be dropped. */
+static void
+test_install_in_chooser (void)
+{
+    GSettings *settings = peregrine_preferences_get ();
+    g_autoptr (GFile) home = g_file_new_for_path (g_get_home_dir ());
+    g_autoptr (NautilusFile) home_file = load_file (home);
+    g_autoptr (GFile) folder = g_file_new_build_filename (test_get_tmp_dir (), "dropped", NULL);
+    g_auto (GValue) value = G_VALUE_INIT;
+    Fixture window_fixture = { 0 };
+    Fixture chooser_fixture = { 0 };
+    GtkWidget *upstream_sidebar;
+    GtkWidget *window;
+    NautilusFileChooser *chooser;
+    NautilusWindowSlot *slot;
+    g_autoptr (GMenuModel) menu = NULL;
+    guint n_windows;
+
+    g_assert_true (g_file_make_directory (folder, NULL, NULL));
+    set_files (&value, folder, NULL);
+
+    /* With the key off, upstream's sidebar stays. */
+    g_settings_set_boolean (settings, PEREGRINE_PREFERENCES_OWN_SIDEBAR, FALSE);
+    chooser = nautilus_file_chooser_new (NAUTILUS_MODE_OPEN_FILE);
+    g_assert_null (find_widget (GTK_WIDGET (chooser), PEREGRINE_TYPE_SIDEBAR));
+    g_assert_nonnull (find_widget (GTK_WIDGET (chooser), NAUTILUS_TYPE_PLACES_SIDEBAR));
+    gtk_window_destroy (GTK_WINDOW (chooser));
+    g_settings_reset (settings, PEREGRINE_PREFERENCES_OWN_SIDEBAR);
+
+    /* A window's sidebar takes the folder into Home. */
+    window = build_window (&upstream_sidebar);
+    peregrine_sidebar_install (window, upstream_sidebar);
+    window_fixture.sidebar = PEREGRINE_SIDEBAR (find_widget (window, PEREGRINE_TYPE_SIDEBAR));
+    window_fixture.list_box = peregrine_sidebar_get_list_box (window_fixture.sidebar);
+    gtk_window_set_default_size (GTK_WINDOW (window), 1000, 600);
+    gtk_window_present (GTK_WINDOW (window));
+    ITER_CONTEXT_WHILE (!has_row (&window_fixture, "home"));
+    g_assert_true (has_row (&window_fixture, "trash"));
+    g_assert_cmpint (peregrine_sidebar_get_drop_action (window_fixture.sidebar, &value,
+                                                        row_y (&window_fixture, "home", 0.5), NULL, NULL), !=, 0);
+
+    chooser = nautilus_file_chooser_new (NAUTILUS_MODE_OPEN_FILE);
+    chooser_fixture.sidebar = PEREGRINE_SIDEBAR (find_widget (GTK_WIDGET (chooser), PEREGRINE_TYPE_SIDEBAR));
+    g_assert_nonnull (chooser_fixture.sidebar);
+    g_assert_null (find_widget (GTK_WIDGET (chooser), NAUTILUS_TYPE_PLACES_SIDEBAR));
+    chooser_fixture.list_box = peregrine_sidebar_get_list_box (chooser_fixture.sidebar);
+    gtk_window_set_default_size (GTK_WINDOW (chooser), 1000, 600);
+    gtk_window_present (GTK_WINDOW (chooser));
+    ITER_CONTEXT_WHILE (!has_row (&chooser_fixture, "home"));
+
+    /* It follows the chooser's slot. */
+    slot = NAUTILUS_WINDOW_SLOT (find_widget (GTK_WIDGET (chooser), NAUTILUS_TYPE_WINDOW_SLOT));
+    g_assert_nonnull (slot);
+    g_assert_true (peregrine_sidebar_get_window_slot (chooser_fixture.sidebar) == slot);
+
+    /* No Trash, as upstream's chooser has none. */
+    g_assert_false (has_row (&chooser_fixture, "trash"));
+    g_assert_true (has_row (&chooser_fixture, "computer"));
+
+    /* Nothing opens in a new tab or window. */
+    menu = peregrine_sidebar_get_item_menu (chooser_fixture.sidebar, "home");
+    g_assert_true (menu_has_action (menu, "open"));
+    g_assert_true (menu_has_action (menu, "hide"));
+    g_assert_false (menu_has_action (menu, "open-tab"));
+    g_assert_false (menu_has_action (menu, "open-window"));
+    n_windows = count_toplevels ();
+    gtk_widget_activate_action (GTK_WIDGET (chooser_fixture.sidebar), "peregrine-sidebar.open-window", "s", "home");
+    ITER_CONTEXT_WHILE (nautilus_window_slot_get_location (slot) == NULL ||
+                        !g_file_equal (nautilus_window_slot_get_location (slot), home));
+    g_assert_cmpuint (count_toplevels (), ==, n_windows);
+
+    /* Files dropped on a row are not moved; a folder still becomes a
+     * bookmark, beside Home as anywhere in Favorites. */
+    g_assert_cmpint (peregrine_sidebar_get_drop_action (chooser_fixture.sidebar, &value,
+                                                        row_y (&chooser_fixture, "home", 0.5), NULL, NULL), ==, 0);
+    g_assert_cmpint (peregrine_sidebar_get_drop_action (chooser_fixture.sidebar, &value,
+                                                        row_y (&chooser_fixture, "header:favorites", 0.5),
+                                                        NULL, NULL), ==, GDK_ACTION_COPY);
+
+    gtk_window_destroy (GTK_WINDOW (chooser));
+    gtk_window_destroy (GTK_WINDOW (window));
+    ITER_CONTEXT_WHILE (g_main_context_pending (NULL));
+    test_clear_tmp_dir ();
+}
+
 /* A new window's sidebar is as wide as the key says, 195px unless a drag
  * set it. */
 static void
@@ -1600,6 +1706,7 @@ main (int   argc,
     g_autoptr (NautilusApplication) app = nautilus_application_new ();
 
     g_test_add_func ("/peregrine/sidebar/install-in-window", test_install_in_window);
+    g_test_add_func ("/peregrine/sidebar/install-in-chooser", test_install_in_chooser);
     g_test_add_func ("/peregrine/sidebar/resize-from-key", test_resize_from_key);
     g_test_add_func ("/peregrine/sidebar/resize-drag", test_resize_drag);
     g_test_add_func ("/peregrine/sidebar/resize-hide", test_resize_hide);

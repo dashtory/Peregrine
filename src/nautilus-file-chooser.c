@@ -28,6 +28,7 @@
 #include "nautilus-toolbar.h"
 #include "nautilus-view-item-filter.h"
 #include "nautilus-window-slot.h"
+#include "peregrine/peregrine-sidebar.h"
 
 #define FILTER_WIDTH_CHARS 12
 
@@ -877,6 +878,7 @@ nautilus_file_chooser_init (NautilusFileChooser *self)
                                      NAUTILUS_OPEN_FLAG_NORMAL);
     nautilus_sidebar_set_show_trash (NAUTILUS_PLACES_SIDEBAR (self->places_sidebar),
                                      FALSE);
+    peregrine_sidebar_install_in_chooser (self->places_sidebar, GTK_WIDGET (self->slot_container)); /* peregrine: Peregrine's sidebar */
 
     GtkEventController *controller = gtk_event_controller_key_new ();
     gtk_widget_add_controller (GTK_WIDGET (self), controller);

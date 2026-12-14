@@ -53,6 +53,11 @@ struct _PeregrineSidebar
     NautilusWindowSlot *window_slot;
     GSignalGroup *slot_signals;
 
+    /* In a file chooser: no Trash, nothing opens in a new tab or window,
+     * and files dropped on a row are not moved, as upstream sets its
+     * sidebar there. */
+    gboolean in_chooser;
+
     GStrv hidden_items;
     GStrv collapsed_sections;
     GStrv hidden_drive_kinds;
@@ -143,6 +148,11 @@ filter_item (gpointer object,
     if (peregrine_sidebar_item_get_kind (item) == PEREGRINE_SIDEBAR_ITEM_HEADER)
     {
         return TRUE;
+    }
+
+    if (self->in_chooser && g_str_equal (peregrine_sidebar_item_get_id (item), "trash"))
+    {
+        return FALSE;
     }
 
     if (g_strv_contains ((const char * const *) self->hidden_items,
@@ -380,6 +390,11 @@ open_location (PeregrineSidebar  *self,
                NautilusOpenFlags  flags)
 {
     GtkWidget *split_view;
+
+    if (self->in_chooser)
+    {
+        flags = NAUTILUS_OPEN_FLAG_NORMAL;
+    }
 
     if (flags & (NAUTILUS_OPEN_FLAG_NEW_WINDOW | NAUTILUS_OPEN_FLAG_NEW_TAB))
     {
@@ -1297,8 +1312,11 @@ peregrine_sidebar_get_item_menu (PeregrineSidebar *self,
     mount = get_item_mount (item);
 
     append_item_action (open_section, _("_Open"), "open", id);
-    append_item_action (open_section, _("Open in New _Tab"), "open-tab", id);
-    append_item_action (open_section, _("Open in New _Window"), "open-window", id);
+    if (!self->in_chooser)
+    {
+        append_item_action (open_section, _("Open in New _Tab"), "open-tab", id);
+        append_item_action (open_section, _("Open in New _Window"), "open-window", id);
+    }
 
     if (peregrine_sidebar_item_get_kind (item) == PEREGRINE_SIDEBAR_ITEM_BOOKMARK)
     {
@@ -1759,7 +1777,7 @@ get_drop_target (PeregrineSidebar *self,
     can_insert = can_insert && !is_collapsed (self, PEREGRINE_SIDEBAR_SECTION_FAVORITES);
 
     fraction = point.y / MAX (gtk_widget_get_height (GTK_WIDGET (row)), 1);
-    into_action = reorder ? 0 : get_into_action (row, value);
+    into_action = (reorder || self->in_chooser) ? 0 : get_into_action (row, value);
 
     target->row = row;
     if (can_insert && peregrine_sidebar_item_get_kind (item) == PEREGRINE_SIDEBAR_ITEM_HEADER)
@@ -2353,6 +2371,49 @@ peregrine_sidebar_get_window_slot (PeregrineSidebar *self)
     return self->window_slot;
 }
 
+/* Puts Peregrine's sidebar in place of @upstream_sidebar in @window, when
+ * the `own-sidebar` key is on, and gives it the resize handle on the
+ * window's split view. Upstream's widget is kept alive, unparented, since
+ * the window keeps pointers to it.
+ *
+ * Returns: (transfer none) (nullable): Peregrine's sidebar, or NULL. */
+static GtkWidget *
+replace_upstream_sidebar (GtkWidget *window,
+                          GtkWidget *upstream_sidebar)
+{
+    GtkWidget *toolbar_view = gtk_widget_get_ancestor (upstream_sidebar, ADW_TYPE_TOOLBAR_VIEW);
+    NautilusApplication *application = NAUTILUS_APPLICATION (g_application_get_default ());
+    g_autoptr (PeregrineSidebarModel) model = NULL;
+    GtkWidget *sidebar;
+    GtkWidget *split_view;
+
+    if (!g_settings_get_boolean (peregrine_preferences_get (), PEREGRINE_PREFERENCES_OWN_SIDEBAR))
+    {
+        return NULL;
+    }
+
+    g_return_val_if_fail (toolbar_view != NULL, NULL);
+
+    g_object_set_data_full (G_OBJECT (window), UPSTREAM_SIDEBAR_KEY,
+                            g_object_ref (upstream_sidebar), g_object_unref);
+
+    model = peregrine_sidebar_model_new (nautilus_application_get_bookmarks (application));
+    sidebar = peregrine_sidebar_new (model);
+    gtk_widget_set_vexpand (sidebar, TRUE);
+    adw_toolbar_view_set_content (ADW_TOOLBAR_VIEW (toolbar_view), sidebar);
+
+    /* The sidebar is 195px wide by default, whatever the window's width:
+     * upstream's split view gives it a fifth of the window between 180 and
+     * 280sp. */
+    split_view = gtk_widget_get_ancestor (toolbar_view, ADW_TYPE_OVERLAY_SPLIT_VIEW);
+    if (split_view != NULL)
+    {
+        peregrine_sidebar_resize_attach (ADW_OVERLAY_SPLIT_VIEW (split_view));
+    }
+
+    return sidebar;
+}
+
 /**
  * peregrine_sidebar_install:
  * @window: a NautilusWindow
@@ -2366,32 +2427,40 @@ void
 peregrine_sidebar_install (GtkWidget *window,
                            GtkWidget *upstream_sidebar)
 {
-    GtkWidget *toolbar_view = gtk_widget_get_ancestor (upstream_sidebar, ADW_TYPE_TOOLBAR_VIEW);
-    NautilusApplication *application = NAUTILUS_APPLICATION (g_application_get_default ());
-    g_autoptr (PeregrineSidebarModel) model = NULL;
-    GtkWidget *sidebar;
-    GtkWidget *split_view;
+    GtkWidget *sidebar = replace_upstream_sidebar (window, upstream_sidebar);
 
-    if (!g_settings_get_boolean (peregrine_preferences_get (), PEREGRINE_PREFERENCES_OWN_SIDEBAR))
+    if (sidebar != NULL)
     {
-        return;
+        g_object_bind_property (window, "active-slot", sidebar, "window-slot", G_BINDING_SYNC_CREATE);
     }
+}
 
-    g_return_if_fail (toolbar_view != NULL);
+/**
+ * peregrine_sidebar_install_in_chooser:
+ * @upstream_sidebar: a NautilusFileChooser's NautilusSidebar, set up by
+ *   the chooser
+ * @slot_container: the chooser's bin whose child is its slot
+ *
+ * Puts Peregrine's sidebar where upstream's is in a file chooser, when the
+ * `own-sidebar` key is on. As upstream's chooser sets up its sidebar, the
+ * Trash is left out, nothing opens in a new tab or window, and files
+ * dropped on a row are not moved or copied; bookmarks can still be added
+ * and reordered. The width is the windows' own.
+ */
+void
+peregrine_sidebar_install_in_chooser (GtkWidget *upstream_sidebar,
+                                      GtkWidget *slot_container)
+{
+    GtkWidget *chooser = GTK_WIDGET (gtk_widget_get_root (upstream_sidebar));
+    GtkWidget *sidebar = replace_upstream_sidebar (chooser, upstream_sidebar);
 
-    g_object_set_data_full (G_OBJECT (window), UPSTREAM_SIDEBAR_KEY,
-                            g_object_ref (upstream_sidebar), g_object_unref);
-
-    model = peregrine_sidebar_model_new (nautilus_application_get_bookmarks (application));
-    sidebar = peregrine_sidebar_new (model);
-    gtk_widget_set_vexpand (sidebar, TRUE);
-    adw_toolbar_view_set_content (ADW_TOOLBAR_VIEW (toolbar_view), sidebar);
-    g_object_bind_property (window, "active-slot", sidebar, "window-slot", G_BINDING_SYNC_CREATE);
-
-    split_view = gtk_widget_get_ancestor (toolbar_view, ADW_TYPE_OVERLAY_SPLIT_VIEW);
-    if (split_view != NULL)
+    if (sidebar != NULL)
     {
-        peregrine_sidebar_resize_attach (ADW_OVERLAY_SPLIT_VIEW (split_view));
+        PEREGRINE_SIDEBAR (sidebar)->in_chooser = TRUE;
+        gtk_filter_changed (GTK_FILTER (PEREGRINE_SIDEBAR (sidebar)->filter), GTK_FILTER_CHANGE_MORE_STRICT);
+        /* As the chooser binds upstream's sidebar, whose property cannot
+         * be read. */
+        g_object_bind_property (slot_container, "child", sidebar, "window-slot", G_BINDING_SYNC_CREATE);
     }
 }
 

@@ -38,6 +38,8 @@ gboolean            peregrine_sidebar_drop            (PeregrineSidebar       *s
 
 void peregrine_sidebar_install (GtkWidget *window,
                                 GtkWidget *upstream_sidebar);
+void peregrine_sidebar_install_in_chooser (GtkWidget *upstream_sidebar,
+                                           GtkWidget *slot_container);
 gboolean peregrine_sidebar_toggles_when_wide (void);
 
 G_END_DECLS
